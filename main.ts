@@ -1,16 +1,18 @@
-// Lumen Botanica — The Glasshouse Twins (Node 22, standard library only): a spot-the-difference
-// game in a dawn glasshouse — 10 scenes, 60 levels, 9 diff types, 6 modes, living specimens, and
-// a Specimen Journal. The game is this directory's game/ folder, plain static files a desktop
-// browser loads offline (game/index.html and its ES modules: src/model.js holds the pure seeded
-// rules and fairness guarantees, src/render.js paints every specimen from canvas primitives, and
+// Lumen Botanica — The Glasshouse Twins: The Swapped Specimens (Node 22, standard library only):
+// a spot-the-difference mystery in a dawn glasshouse — 12 scenes, 72 levels, 11 diff types,
+// 7 modes, an evidence ledger, and a verdict after every campaign level. The game is this
+// directory's game/ folder, plain static files a desktop browser loads offline (game/index.html
+// and its ES modules: src/model.js holds the pure seeded rules, fairness guarantees and the
+// five-suspect mystery, src/render.js paints every specimen from canvas primitives, and
 // src/main.js is the UI, input and WebAudio synth; no library and no network request), and the
 // program hands it in. It copies game/ and screenshots/ from beside this file to /output and
 // writes /output/dossier.json, the summary the judge reads, with the vendored make.fun library.
-// Screenshots: 1-cover.jpg (twin panes mid-hunt), 2-gameplay.jpg (magnifier + hint glow),
-// 3-journal.jpg (campaign map, restored glasshouse, journal), 4-daily.jpg (streak + share grid).
+// Screenshots: 1-cover.jpg (twin panes mid-case, ledger pointing at a curator), 2-gameplay.jpg
+// (Night Herbarium, ledger + magnifier + hint glow), 3-verdict.jpg (the accusation screen),
+// 4-journal.jpg (12-chapter case map, restored glasshouse, journal).
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Verify the fairness guarantees with `node --test tests/game.test.mjs` (deterministic: run twice).
+// Verify the fairness guarantees and the deducible-verdict rule with `node --test tests/game.test.mjs` (deterministic: run twice).
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 

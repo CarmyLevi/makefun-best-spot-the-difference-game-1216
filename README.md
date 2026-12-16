@@ -1,6 +1,6 @@
-# Lumen Botanica — The Glasshouse Twins
+# Lumen Botanica — The Glasshouse Twins: The Swapped Specimens
 
-**10 scenes · 60 levels · 9 diff types · 6 modes · Living specimens · Specimen Journal**
+**12 scenes · 72 levels · 11 diff types · 7 modes · mystery verdict · evidence ledger**
 
 [![make.fun bounty](https://make.fun/badge/best-spot-the-difference-game-20261216-0400.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261216-0400)
 [![rank](https://make.fun/badge/best-spot-the-difference-game-20261216-0400/CarmyLevi/makefun-best-spot-the-difference-game-1216/rank.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261216-0400)
@@ -8,8 +8,11 @@
 
 Each dawn, the twin glass panes of the Lumen Botanica glasshouse shift a
 little: a bud blooms a day early, a butterfly trades flowers, two specimen
-labels change places. You are the keeper. Two near-identical panes hang side
-by side — spot every difference before the dawn bell.
+labels change places. This season it is no accident — someone on the
+curator staff is swapping specimens between the panes, and each of the five
+curators leaves a signature hand. You are the keeper-detective. Spot every
+difference, file it in the Evidence Ledger, and deliver your Verdict: name
+the curator the evidence points to.
 
 Every scene is generated procedurally from a seed (canvas primitives only,
 no image assets, fully offline), so each difference is registered in the
@@ -31,13 +34,22 @@ game model and verified by the self-test before a player ever sees it.
 - Scoring is itemised on screen and sums exactly: finds ×100, streak bonus
   +15 per streak step, miss −25, hint −40. Three stars means at most one
   miss and no hints.
+- **The mystery**: every difference type is one curator's signature (Vera
+  Vane recolours, Tomas Turn rotates, Mira Mott repaints patterns, Otto
+  Omen swaps and moves, Ines Idle opens buds early). Each find files a
+  tagged clue in the Evidence Ledger under the panes. Solve the pair and
+  the Verdict screen asks: who swapped the specimens? Accuse whoever the
+  ledger points to most — a right call pays +300, a wrong one −100, and a
+  tie at the top accuses fairly. The verdict is always deducible by
+  counting the ledger; it is never a guess.
 
 ## Modes
 
 | Mode | What it is |
 |---|---|
-| Campaign | 60 levels = 10 scenes × 6 tiers, 3→10 differences, 1–3 stars, map with locked tiers |
+| Campaign: The Case | 72 levels = 12 chapters × 6 tiers, 3→10 differences, 1–3 stars, a story per chapter, and a Verdict after every level |
 | Timed Blitz | 120 seconds across fresh pairs, miss = −5s, local top-10 leaderboard with 3-letter initials |
+| Dusk Patrol | Night pairs (Night Herbarium, Moon Garden) under a lantern whose light shrinks as the 90s clock runs; leftover lantern time pays a patrol bonus |
 | Zen | No timer, no penalties, free hints — just the glasshouse |
 | Daily | One pair per UTC day, identical for every keeper, streak calendar + Wordle-style share grid |
 | Endless | Fresh pairs with rising diff counts and shrinking clocks until time wins |
@@ -45,13 +57,21 @@ game model and verified by the self-test before a player ever sees it.
 
 ## Systems
 
-- **10 botanical scenes**: Dawn Glasshouse, Orchid House, Fern Grotto,
+- **12 botanical scenes**: Dawn Glasshouse, Orchid House, Fern Grotto,
   Desert Dome, Koi Conservatory, Seed Vault, Butterfly Atrium, Herbarium,
-  Rain Pavilion, Moon Garden — 50–90 labelled specimens each, 32 specimen
-  kinds.
-- **9 difference types**: removed, added, recoloured, resized, mirrored,
+  Rain Pavilion, Moon Garden, Night Herbarium (lantern-lit stacks), and
+  Pollinator Vault (honeycomb glass) — 50–90 labelled specimens each, 32
+  specimen kinds.
+- **11 difference types**: removed, added, recoloured, resized, mirrored,
   moved, swapped, detail changed (petals, dots, a hygrometer needle, label
-  lines), and **BLOOM** — a closed bud swapped for its open flower.
+  lines), **BLOOM** (a closed bud swapped for its open flower), **ROTATE**
+  (a specimen turned 90° or 180° on its stem), and **PATTERN** (a surface
+  repainted plain, hatched, or spotted).
+- **The Swapped Specimens**: five curator suspects, each with a signature
+  diff type, a motto, and an evidence tally. Twelve chapters of story, an
+  Evidence Ledger that fills as you hunt, a Verdict after every campaign
+  level (+300 right / −100 wrong, ties accuse fairly), and a case file on
+  the map (✓/✗ per level, chapters close at 4 right verdicts).
 - **Living specimens**: butterflies flutter, koi swim, ferns sway, frogs
   bob, droplets fall — on a phase shared by both panes, so motion can never
   fake a difference. Toggleable, and reduced-motion freezes every pose.
@@ -84,18 +104,27 @@ game model and verified by the self-test before a player ever sees it.
 - Hints never target the last difference; the pity hint lands exactly after
   6 misses or 45 seconds; the itemised score breakdown always sums to the
   HUD total; saves are versioned and junk data degrades safely.
+- Every verdict is deducible: the culprit is the curator with the most
+  evidence in the full ledger, and the self-test proves the majority rule
+  (ties included) on every swept level. Dusk Patrol's lantern never
+  shrinks below its fair floor and hints re-glow through the dark.
+- Saves migrate: a v2 save loads into v3 with every star, streak and
+  setting intact; the case file simply starts empty.
 
 ## Screenshots
 
-1. **Cover** — the Dawn Glasshouse mid-hunt: twin panes, four numbered
-   badges found, four differences still hiding, the "4 left" counter.
-2. **Gameplay** — Butterfly Atrium at Conservatory tier: hint glow on the
-   top-right quarter, synchronised zoom, the magnifier over a lantern.
-3. **Campaign & Journal** — the 10×6 map, the glasshouse restored to stage
-   4 (seed shelf and dawn lamp lit), all three permanent tools active, and
-   the Specimen Journal with seven entries pressed.
-4. **Daily** — today's pair solved, a 6-day streak calendar, the share
-   grid, accuracy by scene, and the keeper's ledger.
+1. **Cover** — the Dawn Glasshouse mid-case: twin panes with numbered
+   badges ringed on both, four differences still hiding, the "4 left"
+   counter, and the Evidence Ledger already pointing at a curator.
+2. **Gameplay** — the Night Herbarium under lantern light: three clues
+   filed in the ledger, hint glow on the next shift, synchronised zoom and
+   the magnifier over living detail.
+3. **Verdict** — a solved pair and the whole case on one screen: the filed
+   evidence chips, five suspect cards with signatures and tallies, and the
+   accusation to make.
+4. **Campaign & Journal** — the 12-chapter case map with ✓/✗ verdict
+   marks, the glasshouse restored to stage 4, all three permanent tools
+   active, and the Specimen Journal.
 
 ## Run it
 
