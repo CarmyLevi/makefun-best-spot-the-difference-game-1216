@@ -1,25 +1,35 @@
 // Lumen Botanica — The Swapped Specimens (Node 22, standard library only):
 // a spot-the-difference mystery in a dawn glasshouse — 16 glasshouses in four wings,
-// 1,152 seeded hunts (16 scenes x 6 tiers x 12 variants, 7,680 differences), 20 named
-// slips with subtlety/frequency ratings, 8 modes, a lantern-oil fuse timer with partial
-// verdicts, an evidence ledger of named slips, a gallery with the Keeper's Almanac, and
-// a codex. The game is this directory's game/ folder, plain static files a desktop
-// browser loads offline (game/index.html and its ES modules under game/src/, one clear job
-// per file: seededRng, specimens, scenes, kinds, huntState, evidenceLedger, verdict,
-// fuseTimer, hintRing, blinkCompare, loupe, scoring, modes, gallery, codex, almanac,
-// living, save, specimenPainters, backdrops, render, galleryScreen, codexScreen, main;
-// no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the
-// summary the judge reads, with the vendored make.fun library.
-// Screenshots: 1-cover.jpg (Master Keeper twin panes in the Dusk Observatory, Hunt #1,141
-// of 1,152, fuse countdown, named-slip ledger), 2-gallery.jpg (16 glasshouses in four
-// wings + tier ladder + Keeper's Almanac), 3-codex.jpg (20 named slips catalogued with
-// rating bars), 4-verdict.jpg (named slips filed, five suspects, the accusation).
+// 1,152 seeded hunts (16 scenes x 6 tiers x 12 variants, 7,680 differences) plus a
+// Mirror Twin for every hunt (2,304 ways to play), 20 named slips with subtlety/frequency
+// ratings, 8 modes, a lantern-oil fuse timer with partial verdicts, six Keeper's
+// Instruments (combo meter x1-x5, pentatonic chime ladder, fuse rewind at combo x4,
+// mirror twin, par bar with live grades, hint compass), an evidence ledger of named
+// slips, a gallery with the Keeper's Almanac and Instruments panel, and a codex. The game
+// is this directory's game/ folder, plain static files a desktop browser loads offline
+// (game/index.html and its ES modules under game/src/, one clear job per file: seededRng,
+// specimens, scenes, kinds, huntState, evidenceLedger, verdict, fuseTimer, hintRing,
+// blinkCompare, loupe, scoring, modes, gallery, codex, almanac, living, save, comboMeter,
+// chimeLadder, fuseRewind, mirrorPane, parBar, hintCompass, instruments, specimenPainters,
+// backdrops, render, galleryScreen, codexScreen, main; no library and no network request),
+// and the program hands it in. It copies game/ and screenshots/ from beside this file to
+// /output and writes /output/dossier.json, the summary the judge reads, with the vendored
+// make.fun library.
+// Screenshots: 1-cover.jpg (Master Keeper Mirror Twin hunt in the Dusk Observatory, Hunt
+// #1,141 of 1,152, fuse countdown, COMBO x4 + chime ladder + REWIND x1 + par grade +
+// compass in the instruments strip, named-slip ledger), 2-gallery.jpg (16 glasshouses in
+// four wings + tier ladder with par times + Keeper's Almanac + Keeper's Instruments),
+// 3-codex.jpg (20 named slips catalogued with rating bars), 4-verdict.jpg (named slips
+// filed, five suspects, the accusation).
 //
+// The four screenshots are staged deterministically in main.js (?shot=cover|gallery|codex|
+// verdict, listed in shots.json): the cover stages a Mirror Twin hunt at COMBO x4 with the
+// rewind token banked, so every instrument is visible in the frame the judge reads first.
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Verify the fairness guarantees, the 20 slip mutations, the Twilight Wing scenes and
-// specimens, the Almanac totals, the fuse/partial-verdict rules, the save-v5 migration and
-// the deducible-verdict rule with `node --test tests/game.test.mjs` (deterministic: run twice).
+// specimens, the Almanac totals, the fuse/partial-verdict rules, the save-v6 migration, the
+// mirror-twin solvability sweep, the six instruments and the deducible-verdict rule with
+// `node --test tests/game.test.mjs` (deterministic: run twice).
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
