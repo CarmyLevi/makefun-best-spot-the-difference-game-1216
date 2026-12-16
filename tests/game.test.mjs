@@ -1,13 +1,18 @@
 // Lumen Botanica self-test: every fairness promise in the dossier, swept
 // over hundreds of seeded hunts — the 20 named slip kinds (each a real
 // mutation), named-slip ledger sentences, the lantern-oil fuse with its
-// partial verdict, 864 seeded hunts, gallery/codex data, the deducible
-// verdict, Dusk Patrol, and save migration. Run: node --test tests/game.test.mjs
+// partial verdict, 1,152 seeded hunts across 16 glasshouses, the Twilight
+// Wing's scenes/specimens/backdrops, hunt numbering, the Keeper's
+// Almanac, codex subtlety/frequency ratings, gallery/codex data, the
+// deducible verdict, Dusk Patrol, and save-v5 migration.
+// Run: node --test tests/game.test.mjs
 // Output is deterministic apart from durations; run it twice and diff.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../game/src/model.js';
+import { painterKinds, hasPainter } from '../game/src/specimenPainters.js';
+import { BACKDROP_NAMES, backdropForScene } from '../game/src/backdrops.js';
 
 const allCampaign = [];
 for (let s = 0; s < M.SCENES.length; s++) {
@@ -16,7 +21,8 @@ for (let s = 0; s < M.SCENES.length; s++) {
 const sweep = [
   ...allCampaign,
   ...Array.from({ length: 72 }, (_, i) => M.makeLevel(i % M.SCENES.length, i % 6, `sweep-${i}`, 3 + (i % 10))),
-  ...Array.from({ length: 36 }, (_, i) => M.huntLevel(i % 12, i % 6, 3 + (i % 9))),
+  ...Array.from({ length: 48 }, (_, i) => M.huntLevel(i % 16, i % 6, 3 + (i % 9))),
+  ...[12, 13, 14, 15].flatMap((s) => [0, 2, 5].flatMap((t) => [0, 4, 11].map((v) => M.huntLevel(s, t, v)))),
   ...Array.from({ length: 20 }, (_, i) => M.blitzLevel('testrun', i)),
   ...Array.from({ length: 20 }, (_, i) => M.endlessLevel('testrun', i)),
   ...Array.from({ length: 20 }, (_, i) => M.patrolLevel('testrun', i)),
@@ -24,23 +30,24 @@ const sweep = [
   ...Array.from({ length: 14 }, (_, i) => M.dailyLevel(`2026-12-${String(i + 1).padStart(2, '0')}`)),
 ];
 
-test('catalogue: 12 glasshouses, 864 seeded hunts, 20 named slips, 8 modes', () => {
-  assert.equal(M.SCENES.length, 12);
+test('catalogue: 16 glasshouses, 1,152 seeded hunts, 20 named slips, 8 modes', () => {
+  assert.equal(M.SCENES.length, 16);
   assert.equal(M.TIERS.length, 6);
-  assert.equal(allCampaign.length, 72);
-  assert.equal(M.KIND_IDS.length, 32);
+  assert.equal(allCampaign.length, 96);
+  assert.equal(M.KIND_IDS.length, 36);
   assert.equal(M.DIFF_TYPES.length, 20);
   assert.equal(M.DIFF_KINDS.length, 20);
   assert.deepEqual(M.TIERS.map((t) => t.diffs), [3, 4, 6, 8, 9, 10]);
   assert.deepEqual(M.TIERS.map((t) => t.fuseSec), [150, 135, 120, 105, 90, 75]);
   assert.equal(M.VARIANTS_PER_CELL, 12);
-  assert.equal(M.HUNTS_TOTAL, 864);
+  assert.equal(M.HUNTS_TOTAL, 1152);
   assert.equal(M.HUNTS_PER_SCENE, 72);
-  assert.equal(M.DIFFS_TOTAL, 5760);
+  assert.equal(M.DIFFS_TOTAL, 7680);
   assert.equal(M.MODES.length, 8);
-  assert.deepEqual(M.SCENES.slice(10).map((s) => s.name), ['Night Herbarium', 'Pollinator Vault']);
-  assert.equal(M.WINGS.length, 3);
-  assert.deepEqual(M.WINGS.flatMap((w) => w.scenes), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  assert.deepEqual(M.SCENES.slice(10).map((s) => s.name), ['Night Herbarium', 'Pollinator Vault', 'Aurora Canopy', 'Crystal Conservatory', 'Tidepool Terrace', 'Dusk Observatory']);
+  assert.equal(M.WINGS.length, 4);
+  assert.deepEqual(M.WINGS.flatMap((w) => w.scenes), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  assert.equal(M.WINGS[3].name, 'Twilight Wing');
 });
 
 test('every hunt registers exactly N diffs and the solver finds them all', () => {
@@ -227,7 +234,7 @@ test('determinism: same seed, byte-identical hunt; different seed, different shi
 });
 
 test('seeded variants: 12 variants per cell are genuinely different hunts', () => {
-  for (let s = 0; s < 12; s += 3) {
+  for (const s of [0, 3, 6, 9, 12, 15]) {
     for (let t = 0; t < 6; t += 2) {
       const sigs = new Set();
       for (let v = 0; v < M.VARIANTS_PER_CELL; v++) {
@@ -253,8 +260,8 @@ test('difficulty ramp: specimens shrink, fuses shorten, subtle slips grow', () =
   }
   const subtleShare = (tier) => {
     let sub = 0, all = 0;
-    for (let i = 0; i < 24; i++) {
-      const lv = M.makeLevel(i % 12, tier, `ramp-${tier}-${i}`);
+    for (let i = 0; i < 32; i++) {
+      const lv = M.makeLevel(i % 16, tier, `ramp-${tier}-${i}`);
       for (const d of lv.diffs) { all++; if (M.SUBTLE_KINDS.includes(d.type)) sub++; }
     }
     return sub / all;
@@ -262,7 +269,7 @@ test('difficulty ramp: specimens shrink, fuses shorten, subtle slips grow', () =
   assert.ok(subtleShare(5) > subtleShare(0), 'Master Keeper hunts hide subtler slips');
   const avgSize = (tier) => {
     let sum = 0, n = 0;
-    for (let i = 0; i < 12; i++) for (const o of M.makeLevel(i % 12, tier, `size-${tier}-${i}`).left) { sum += o.s; n++; }
+    for (let i = 0; i < 16; i++) for (const o of M.makeLevel(i % 16, tier, `size-${tier}-${i}`).left) { sum += o.s; n++; }
     return sum / n;
   };
   assert.ok(avgSize(5) < avgSize(0), 'specimens shrink up the tiers');
@@ -560,7 +567,7 @@ test('mode seeds never collide: campaign, mastery and zen are distinct gardens',
     sigs.add(M.levelSignature(M.masteryLevel(s, 2)));
     sigs.add(M.levelSignature(M.zenLevel(s, 2)));
   }
-  assert.equal(sigs.size, 36);
+  assert.equal(sigs.size, 48);
   assert.notEqual(M.campaignSeed(1, 2), M.masterySeed(1, 2));
 });
 
@@ -581,8 +588,8 @@ test('mystery: five suspects, every slip kind signed by exactly one curator', ()
     assert.equal(M.suspectKinds(s.id).length, 4, `${s.id} signs four kinds`);
   }
   assert.equal(new Set(M.SUSPECTS.map((s) => s.signature)).size, 5);
-  assert.equal(M.CHAPTERS.length, 12);
-  for (let s = 0; s < 12; s++) {
+  assert.equal(M.CHAPTERS.length, 16);
+  for (let s = 0; s < 16; s++) {
     const ch = M.chapterFor(s);
     assert.equal(ch.n, s + 1);
     assert.ok(ch.title.length > 3 && ch.story.length > 60, `chapter ${s}`);
@@ -647,24 +654,31 @@ test('Dusk Patrol: night scenes only, lantern shrinks to a fair floor, bonus pay
   assert.equal(M.patrolBonusFor({ timeLeft: -5, finds: 0 }), 0);
 });
 
-test('gallery data: 12 scenes in 3 wings, ladder rises, totals are honest', () => {
+test('gallery data: 16 scenes in 4 wings, ladder rises, totals are honest', () => {
   const data = M.galleryData(M.defaultSave());
-  assert.equal(data.scenes.length, 12);
-  assert.equal(data.wings.length, 3);
+  assert.equal(data.scenes.length, 16);
+  assert.equal(data.wings.length, 4);
   for (const sc of data.scenes) {
     assert.equal(sc.hunts, 72);
     assert.equal(sc.tiers.length, 6);
     assert.ok(sc.wing.length > 0);
+    assert.equal(sc.rosterCount, 12, `${sc.name} roster`);
+    assert.equal(sc.rosterKinds.length, 12);
   }
-  assert.equal(data.wings.reduce((a, w) => a + w.hunts, 0), 864);
+  assert.equal(data.wings.reduce((a, w) => a + w.hunts, 0), 1152);
+  const byWing = M.galleryByWing(M.defaultSave());
+  assert.equal(byWing.length, 4);
+  assert.deepEqual(byWing.map((w) => w.cards.length), [4, 4, 4, 4]);
+  assert.equal(byWing[3].name, 'Twilight Wing');
+  assert.deepEqual(byWing[3].cards.map((c) => c.name), ['Aurora Canopy', 'Crystal Conservatory', 'Tidepool Terrace', 'Dusk Observatory']);
   for (let i = 1; i < data.ladder.length; i++) {
     assert.ok(data.ladder[i].diffs > data.ladder[i - 1].diffs);
     assert.ok(data.ladder[i].fuseSec < data.ladder[i - 1].fuseSec);
     assert.ok(data.ladder[i].maxSize <= data.ladder[i - 1].maxSize);
   }
-  assert.deepEqual(data.totals, { scenes: 12, hunts: 864, differences: 5760, slipKinds: 20, tiers: 6, variantsPerCell: 12 });
-  assert.match(M.galleryTotalsLine(), /864 seeded hunts/);
-  assert.match(M.galleryTotalsLine(), /5,760 differences/);
+  assert.deepEqual(data.totals, { scenes: 16, wings: 4, hunts: 1152, differences: 7680, slipKinds: 20, tiers: 6, variantsPerCell: 12 });
+  assert.match(M.galleryTotalsLine(), /1,152 seeded hunts/);
+  assert.match(M.galleryTotalsLine(), /7,680 differences/);
 });
 
 test('codex data: 20 entries, each with a real before/after pair and signer', () => {
@@ -686,7 +700,9 @@ test('case file: verdicts record, right calls stick, chapters solve at 4', () =>
   const save = M.defaultSave();
   let ms = M.mysteryState(save);
   assert.equal(ms.filed, 0);
-  assert.equal(ms.total, 72);
+  assert.equal(ms.total, 96);
+  assert.equal(ms.caseClosed, false);
+  assert.match(M.caseFileLine(save), /0\/96 verdicts right/);
   M.recordVerdict(save, 0, 0, { accusedId: 'vera', correct: false });
   M.recordVerdict(save, 0, 0, { accusedId: 'otto', correct: true });
   assert.deepEqual(save.mystery['0-0'], { accused: 'otto', correct: true });
@@ -699,7 +715,7 @@ test('case file: verdicts record, right calls stick, chapters solve at 4', () =>
   assert.equal(ms.chapters[1].solved, false);
 });
 
-test('save v2 and v3 migrate to v4 with progress intact', () => {
+test('save v2, v3 and v4 migrate to v5 with progress intact', () => {
   const v2 = {
     version: 2,
     stars: { '0-0': 3, '10-1': 2, '11-5': 3 },
@@ -711,7 +727,9 @@ test('save v2 and v3 migrate to v4 with progress intact', () => {
     settings: { muted: true, onboarded: true },
   };
   const save = M.sanitizeSave(v2);
-  assert.equal(save.version, 4);
+  assert.equal(save.version, 5);
+  assert.equal(M.SAVE_VERSION, 5);
+  assert.equal(M.needsMigration(v2), true);
   assert.equal(save.stars['0-0'], 3);
   assert.equal(save.stars['11-5'], 3);
   assert.deepEqual(save.blitzBoard, [{ name: 'ABC', score: 500 }]);
@@ -721,10 +739,34 @@ test('save v2 and v3 migrate to v4 with progress intact', () => {
   assert.deepEqual(save.mystery, {});
   assert.equal(save.fuseBest, 0);
   const v3 = M.sanitizeSave({ version: 3, mystery: { '0-0': { accused: 'vera', correct: true } }, patrolBest: 321, stars: { '1-1': 2 } });
-  assert.equal(v3.version, 4);
+  assert.equal(v3.version, 5);
   assert.deepEqual(v3.mystery, { '0-0': { accused: 'vera', correct: true } });
   assert.equal(v3.patrolBest, 321);
   assert.equal(v3.stars['1-1'], 2);
+  // A v4 save (12-glasshouse era) keeps every star and gains an empty
+  // Twilight Wing; its 96-cell album cap no longer truncates at 72.
+  const v4raw = {
+    version: 4,
+    stars: { '11-5': 3, '0-0': 2 },
+    mystery: { '11-5': { accused: 'otto', correct: true } },
+    stats: { 11: { plays: 4, finds: 30, misses: 5 } },
+    album: Array.from({ length: 80 }, (_, i) => `${i % 12}-${i % 6}`),
+    fuseBest: 777,
+    settings: { highContrast: true },
+  };
+  assert.equal(M.needsMigration(v4raw), true);
+  const v4 = M.sanitizeSave(v4raw);
+  assert.equal(v4.version, 5);
+  assert.equal(v4.stars['11-5'], 3);
+  assert.equal(v4.stars['15-5'], undefined, 'Twilight starts unplayed');
+  assert.deepEqual(v4.mystery, { '11-5': { accused: 'otto', correct: true } });
+  assert.equal(v4.stats[11].finds, 30);
+  assert.equal(v4.fuseBest, 777);
+  assert.equal(v4.settings.highContrast, true);
+  assert.ok(v4.album.length <= M.CAMPAIGN_CELLS);
+  assert.equal(M.MAX_STARS, 288);
+  assert.equal(M.starsRemaining(v4), 288 - 5);
+  assert.equal(M.needsMigration(v4), false);
   const junk = M.sanitizeSave({ mystery: { '1-1': { accused: 'nobody', correct: true } }, patrolBest: 99999999 });
   assert.deepEqual(junk.mystery, {});
   assert.equal(junk.patrolBest, 1000000);
@@ -733,15 +775,18 @@ test('save v2 and v3 migrate to v4 with progress intact', () => {
 test('module helpers: catalogue, fuse colour, journal slips, codex by suspect', () => {
   assert.deepEqual(
     { scenes: M.CATALOGUE.scenes, hunts: M.CATALOGUE.hunts, differences: M.CATALOGUE.differences, slipKinds: M.CATALOGUE.slipKinds, modes: M.CATALOGUE.modes },
-    { scenes: 12, hunts: 864, differences: 5760, slipKinds: 20, modes: 8 },
+    { scenes: 16, hunts: 1152, differences: 7680, slipKinds: 20, modes: 8 },
   );
+  assert.equal(M.CATALOGUE.wings, 4);
+  assert.equal(M.CATALOGUE.specimenKinds, 36);
+  assert.match(M.CATALOGUE.line, /16 glasshouses \u00B7 1,152 seeded hunts \u00B7 20 named slips \u00B7 8 modes/);
   assert.equal(M.fuseColor(0.9), '#7fb069');
   assert.equal(M.fuseColor(0.3), '#e8a020');
   assert.equal(M.fuseColor(0.1), '#d64545');
   assert.equal(M.hintStageLabel(1, 2, false), 'Hint: ring it');
   assert.equal(M.hintStageLabel(0, 2, true), 'Pity hint (free)');
   assert.equal(M.modeById('fuse').name, 'Fuse Hunt');
-  assert.equal(M.wingTotals().reduce((a, w) => a + w.hunts, 0), 864);
+  assert.equal(M.wingTotals().reduce((a, w) => a + w.hunts, 0), 1152);
   assert.equal(M.codexBySuspect('vera').length, 4);
   assert.equal(M.subtleCodexEntries().length, M.SUBTLE_KINDS.length);
   assert.match(M.signatureLine('mira'), /Mira Mott signs:/);
@@ -757,6 +802,146 @@ test('module helpers: catalogue, fuse colour, journal slips, codex by suspect', 
   assert.equal(M.livingPeriodOf('butterfly'), 900);
   assert.equal(M.sceneByName('Moon Garden').backdrop, 'moon');
   assert.equal(M.wingScenes('Night Wing').length, 4);
+  assert.equal(M.wingScenes('Twilight Wing').length, 4);
+  assert.equal(M.rosterLine(15), '12 specimen kinds on the roster');
+});
+
+test('Twilight Wing: four new glasshouses with their own backdrops, rosters and chapters', () => {
+  const twilight = M.SCENES.slice(12);
+  assert.deepEqual(twilight.map((s) => s.backdrop), ['aurora', 'crystal', 'tidepool', 'dusk']);
+  assert.equal(BACKDROP_NAMES.length, 16);
+  assert.deepEqual([...BACKDROP_NAMES].sort(), M.SCENES.map((s) => s.backdrop).sort());
+  for (const s of M.SCENES) assert.equal(backdropForScene(s), s.backdrop);
+  for (let i = 12; i < 16; i++) {
+    const roster = M.sceneRoster(i);
+    assert.equal(roster.count, 12, M.SCENES[i].name);
+    assert.ok(roster.twilightKinds.length >= 2, `${M.SCENES[i].name} roster lacks Twilight kinds`);
+    for (const k of roster.kinds) assert.ok(M.KINDS[k], `${M.SCENES[i].name} roster kind ${k} unknown`);
+    assert.equal(M.wingForScene(i).name, 'Twilight Wing');
+    const ch = M.chapterFor(i);
+    assert.equal(ch.n, i + 1);
+    assert.ok(ch.story.length > 60);
+    assert.ok(M.SCENES[i].journal.latin.length > 3 && M.SCENES[i].journal.fact.length > 20);
+  }
+  // Every Twilight hunt is solvable and its panes carry Twilight specimens.
+  for (let s = 12; s < 16; s++) {
+    for (const t of [0, 3, 5]) {
+      for (const v of [0, 5, 11]) {
+        const lv = M.huntLevel(s, t, v);
+        assert.equal(M.solve(lv).length, lv.diffs.length, lv.seed);
+        assert.ok(M.twilightKindsInLevel(lv).length >= 1, `${lv.seed} has no Twilight specimen`);
+        assert.ok(M.kindsInLevel(lv).length >= 10);
+      }
+    }
+  }
+});
+
+test('Twilight specimens: four new kinds, each with a painter and real mutations', () => {
+  assert.deepEqual(M.TWILIGHT_SPECIMEN_KINDS, ['starflower', 'crystal', 'anemone', 'hourglass']);
+  assert.deepEqual([...painterKinds()].sort(), [...M.KIND_IDS].sort(), 'every kind has exactly one painter');
+  for (const k of M.TWILIGHT_SPECIMEN_KINDS) {
+    assert.ok(hasPainter(k), k);
+    assert.ok(M.KINDS[k].colors.length >= 3, k);
+    assert.ok(M.kindName(k).length > 3);
+    for (const c of M.KINDS[k].colors) assert.notEqual(M.colorName(c), 'another colour', `${k} colour ${c} unnamed`);
+  }
+  assert.equal(M.specimenCatalogue().kinds, 36);
+  assert.equal(M.specimenCatalogue().twilight, 4);
+  // The new kinds really mutate: across Twilight hunts they take slips.
+  let slipped = 0;
+  for (let s = 12; s < 16; s++) {
+    for (let v = 0; v < 12; v++) {
+      const lv = M.huntLevel(s, 5, v);
+      const left = new Map(lv.left.map((o) => [o.id, o]));
+      for (const d of lv.diffs) {
+        const o = left.get(d.objId);
+        if (o && M.TWILIGHT_SPECIMEN_KINDS.includes(o.kind)) slipped++;
+      }
+    }
+  }
+  assert.ok(slipped >= 10, `Twilight specimens took only ${slipped} slips`);
+  // Starflower is a flower (bloom/wilt eligible); crystal/hourglass read details.
+  assert.ok(M.eligibleFor('bloom', { kind: 'starflower' }));
+  assert.ok(M.eligibleFor('count', { kind: 'crystal' }));
+  assert.ok(M.eligibleFor('detail', { kind: 'hourglass' }));
+  assert.ok(M.eligibleFor('count', { kind: 'anemone' }));
+});
+
+test("Keeper's Almanac: scale panel numbers are computed from the catalogue", () => {
+  const a = M.almanacData();
+  assert.deepEqual(
+    { g: a.glasshouses, w: a.wings, h: a.hunts, d: a.differences, s: a.slipKinds, sub: a.subtleKinds, sus: a.suspects, m: a.modes, sp: a.specimenKinds, stars: a.starsTotal },
+    { g: 16, w: 4, h: 1152, d: 7680, s: 20, sub: 10, sus: 5, m: 8, sp: 36, stars: 288 },
+  );
+  assert.equal(a.hunts, a.glasshouses * a.tiers * a.variantsPerCell);
+  assert.equal(a.differences, a.glasshouses * a.variantsPerCell * M.TIERS.reduce((sum, t) => sum + t.diffs, 0));
+  assert.match(a.equation, /16 glasshouses \u00D7 6 tiers \u00D7 12 seeded variants = 1,152 hunts/);
+  const rows = M.almanacRows();
+  assert.equal(rows.length, 8);
+  assert.deepEqual(rows[0], ['Seeded hunts', '1,152']);
+  assert.deepEqual(rows[1], ['Differences hidden', '7,680']);
+  assert.match(M.almanacLine(), /1,152 hunts \u00B7 7,680 differences \u00B7 20 named slips \u00B7 5 suspects \u00B7 8 modes/);
+  const wings = M.wingAlmanac();
+  assert.equal(wings.length, 4);
+  assert.equal(wings.reduce((sum, w) => sum + w.hunts, 0), 1152);
+  assert.equal(wings.reduce((sum, w) => sum + w.differences, 0), 7680);
+  assert.ok(wings.every((w) => w.hunts === 288 && w.differences === 1920));
+});
+
+test('hunt numbering: every seeded hunt carries its catalogue number 1..1152', () => {
+  assert.equal(M.huntNumber(0, 0, 0), 1);
+  assert.equal(M.huntNumber(0, 5, 0), 61);
+  assert.equal(M.huntNumber(15, 5, 0), 1141);
+  assert.equal(M.huntNumber(15, 5, 11), 1152);
+  assert.equal(M.huntNumberLabel(15, 5, 0), 'Hunt #1,141 of 1,152');
+  const numbers = new Set();
+  for (let s = 0; s < 16; s++) for (let t = 0; t < 6; t++) for (let v = 0; v < 12; v++) numbers.add(M.huntNumber(s, t, v));
+  assert.equal(numbers.size, 1152);
+  assert.equal(Math.min(...numbers), 1);
+  assert.equal(Math.max(...numbers), 1152);
+  assert.equal(M.huntLabelForMode('campaign', 15, 5), 'Hunt #1,141 of 1,152');
+  assert.equal(M.huntLabelForMode('mastery', 15, 5), 'Hunt #1,142 of 1,152');
+  assert.equal(M.huntLabelForMode('zen', 0, 0), 'Hunt #3 of 1,152');
+  assert.equal(M.huntLabelForMode('blitz', 0, 0), null);
+  assert.equal(M.variantForMode('daily'), null);
+});
+
+test('codex ratings: subtlety 1-5 and frequency from the tier favour weights', () => {
+  for (const k of M.DIFF_KINDS) {
+    const r = M.slipRatings(k.id);
+    assert.ok(r.subtlety >= 1 && r.subtlety <= 5, k.id);
+    assert.ok(r.frequency >= 1 && r.frequency <= 5, k.id);
+    if (k.subtle) assert.ok(r.subtlety >= 3, `${k.id} subtle but rates ${r.subtlety}`);
+    else assert.ok(r.subtlety <= 2, `${k.id} bold but rates ${r.subtlety}`);
+    assert.equal(r.favourTiers, M.favourTiers(k.id));
+  }
+  assert.equal(M.slipRatings('tint').subtlety, 5);
+  assert.equal(M.slipRatings('tint').frequency, 5, 'tint is favoured on five tiers');
+  assert.equal(M.favourTiers('tint'), 5);
+  assert.equal(M.favourTiers('count'), 4);
+  assert.equal(M.favourTiers('orbit'), 0);
+  assert.equal(M.slipRatings('orbit').frequency, 2, 'unfavoured kinds keep the base frequency');
+  // Frequency never rises as favour tiers fall along the subtle order.
+  let prev = Infinity;
+  for (const id of M.SUBTLE_KINDS) {
+    const f = M.slipRatings(id).frequency;
+    assert.ok(f <= prev, `${id} frequency ${f} after ${prev}`);
+    prev = f;
+  }
+  assert.equal(M.ratingBar(5), '\u25AE\u25AE\u25AE\u25AE\u25AE');
+  assert.equal(M.ratingBar(0), '\u25AF\u25AF\u25AF\u25AF\u25AF');
+  assert.equal(M.ratingBar(3).length, 5);
+  assert.equal(M.slipRatings('nope'), null);
+  for (const e of M.codexEntries()) {
+    assert.equal(e.subtlety, M.slipRatings(e.id).subtlety);
+    assert.equal(e.frequency, M.slipRatings(e.id).frequency);
+    assert.equal(e.subtletyBar, M.ratingBar(e.subtlety));
+    assert.equal(e.frequencyBar, M.ratingBar(e.frequency));
+  }
+  const bySubtlety = M.codexBySubtlety();
+  assert.equal(bySubtlety.length, 20);
+  assert.equal(bySubtlety[0].subtlety, 5);
+  assert.ok(bySubtlety.at(-1).subtlety <= 2);
 });
 
 test('accuracy and result recording feed the album stats', () => {
