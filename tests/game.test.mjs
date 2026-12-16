@@ -1,5 +1,8 @@
 // Lumen Botanica self-test: every fairness promise in the dossier, swept
-// over hundreds of seeded levels. Run: node --test tests/game.test.mjs
+// over hundreds of seeded levels — including the v2 mystery layer (every
+// verdict deducible from the evidence ledger, ties accusing fairly),
+// ROTATE/PATTERN fairness, Dusk Patrol's shrinking lantern, and the
+// v2 -> v3 save migration. Run: node --test tests/game.test.mjs
 // Output is deterministic apart from durations; run it twice and diff.
 
 import { test } from 'node:test';
@@ -12,19 +15,21 @@ for (let s = 0; s < M.SCENES.length; s++) {
 }
 const sweep = [
   ...allCampaign,
-  ...Array.from({ length: 40 }, (_, i) => M.makeLevel(i % 10, i % 6, `sweep-${i}`, 3 + (i % 10))),
+  ...Array.from({ length: 48 }, (_, i) => M.makeLevel(i % M.SCENES.length, i % 6, `sweep-${i}`, 3 + (i % 10))),
   ...Array.from({ length: 20 }, (_, i) => M.blitzLevel('testrun', i)),
   ...Array.from({ length: 20 }, (_, i) => M.endlessLevel('testrun', i)),
+  ...Array.from({ length: 20 }, (_, i) => M.patrolLevel('testrun', i)),
   ...Array.from({ length: 14 }, (_, i) => M.dailyLevel(`2026-12-${String(i + 1).padStart(2, '0')}`)),
 ];
 
-test('catalogue: 10 scenes, 60 campaign levels, 32 kinds, 9 diff types', () => {
-  assert.equal(M.SCENES.length, 10);
+test('catalogue: 12 scenes, 72 campaign levels, 32 kinds, 11 diff types', () => {
+  assert.equal(M.SCENES.length, 12);
   assert.equal(M.TIERS.length, 6);
-  assert.equal(allCampaign.length, 60);
+  assert.equal(allCampaign.length, 72);
   assert.ok(M.KIND_IDS.length >= 28, `kinds: ${M.KIND_IDS.length}`);
-  assert.equal(M.DIFF_TYPES.length, 9);
+  assert.equal(M.DIFF_TYPES.length, 11);
   assert.deepEqual(M.TIERS.map((t) => t.diffs), [3, 4, 6, 8, 9, 10]);
+  assert.deepEqual(M.SCENES.slice(10).map((s) => s.name), ['Night Herbarium', 'Pollinator Vault']);
 });
 
 test('every level registers exactly N diffs and the solver finds them all', () => {
@@ -100,7 +105,7 @@ test('moved and swapped specimens are clickable at both homes', () => {
   assert.ok(moves > 20 && swaps > 20, `moves ${moves}, swaps ${swaps}`);
 });
 
-test('all nine diff types appear, including the botanical BLOOM', () => {
+test('all eleven diff types appear, including the botanical BLOOM', () => {
   const seen = new Set();
   for (const lv of sweep) for (const d of lv.diffs) seen.add(d.type);
   assert.deepEqual([...seen].sort(), [...M.DIFF_TYPES].sort());
@@ -130,6 +135,18 @@ test('mutations are real: each diff visibly changes its specimen', () => {
         case 'flip': assert.notEqual(L.flip, R.flip); break;
         case 'move': assert.ok(Math.hypot(L.x - R.x, L.y - R.y) >= 90); break;
         case 'detail': assert.notEqual(L.detail, R.detail); break;
+        case 'rotate': {
+          const turned = Math.abs((R.rot || 0) - (L.rot || 0));
+          assert.ok(Math.abs(turned - Math.PI / 2) < 0.01 || Math.abs(turned - Math.PI) < 0.01, `${lv.seed}: rotate ${turned}`);
+          assert.notEqual(L.kind, 'stone');
+          break;
+        }
+        case 'pattern': {
+          assert.notEqual(L.pattern, R.pattern);
+          assert.ok(M.PATTERN_KINDS.includes(L.kind));
+          assert.ok(R.pattern >= 0 && R.pattern <= 2);
+          break;
+        }
         case 'swap': {
           const P = right.get(d.partnerId), PL = left.get(d.partnerId);
           assert.equal(R.x, PL.x); assert.equal(R.y, PL.y);
@@ -269,7 +286,7 @@ test('Endless escalates: more diffs and less time as pairs fall', () => {
 });
 
 test('Mastery replays the scene with a different mutation set', () => {
-  for (let s = 0; s < 10; s++) {
+  for (let s = 0; s < M.SCENES.length; s++) {
     for (let t = 0; t < 6; t++) {
       assert.notEqual(M.levelSignature(M.masteryLevel(s, t)), M.levelSignature(M.campaignLevel(s, t)), `scene ${s} tier ${t}`);
       assert.equal(M.masteryLevel(s, t).sceneIdx, s);
@@ -359,12 +376,12 @@ test('saves: junk degrades safely, valid data survives, values clamp', () => {
 
 test('mode seeds never collide: campaign, mastery, zen and daily are distinct gardens', () => {
   const sigs = new Set();
-  for (let s = 0; s < 10; s++) {
+  for (let s = 0; s < M.SCENES.length; s++) {
     sigs.add(M.levelSignature(M.campaignLevel(s, 2)));
     sigs.add(M.levelSignature(M.masteryLevel(s, 2)));
     sigs.add(M.levelSignature(M.zenLevel(s, 2)));
   }
-  assert.equal(sigs.size, 30);
+  assert.equal(sigs.size, 36);
   assert.notEqual(M.campaignSeed(1, 2), M.masterySeed(1, 2));
 });
 
@@ -373,6 +390,167 @@ test('Blitz pairs escalate in diff count while the clock stays 120s', () => {
   assert.equal(M.blitzLevel('esc', 3).diffs.length, 8);
   assert.equal(M.blitzLevel('esc', 9).diffs.length, 10);
   for (let n = 0; n < 10; n++) assert.equal(M.solve(M.blitzLevel('esc', n)).length, M.blitzLevel('esc', n).diffs.length);
+});
+
+test('mystery: five suspects, every diff type signed by exactly one curator', () => {
+  assert.equal(M.SUSPECTS.length, 5);
+  assert.deepEqual(Object.keys(M.DIFF_TO_SUSPECT).sort(), [...M.DIFF_TYPES].sort());
+  for (const s of M.SUSPECTS) {
+    assert.equal(M.DIFF_TO_SUSPECT[s.signature], s.id, `${s.id} signature`);
+    assert.ok(s.name && s.role && s.motto && s.icon && s.color);
+  }
+  assert.equal(new Set(M.SUSPECTS.map((s) => s.signature)).size, 5);
+  assert.equal(M.CHAPTERS.length, 12);
+  for (let s = 0; s < 12; s++) {
+    const ch = M.chapterFor(s);
+    assert.equal(ch.n, s + 1);
+    assert.ok(ch.title.length > 3 && ch.story.length > 60, `chapter ${s}`);
+  }
+});
+
+test('evidence ledger: finds file in order, tagged to the signing curator', () => {
+  for (const lv of sweep.slice(0, 80)) {
+    const order = lv.diffs.map((d) => d.id);
+    const entries = M.ledgerEntries(lv, order);
+    assert.equal(entries.length, lv.diffs.length);
+    entries.forEach((e, i) => {
+      assert.equal(e.n, i + 1);
+      assert.equal(e.suspectId, M.DIFF_TO_SUSPECT[e.type]);
+      assert.equal(e.suspectName, M.SUSPECT_BY_ID[e.suspectId].name);
+    });
+    // A partial ledger (mid-hunt) keeps find order and drops unknowns.
+    const partial = M.ledgerEntries(lv, [order[1], 'nope', order[0]]);
+    assert.deepEqual(partial.map((e) => e.diffId), [order[1], order[0]]);
+    const leader = M.ledgerLeader(lv, order);
+    assert.ok(leader && leader.count >= 1 && leader.of === lv.diffs.length);
+    assert.equal(M.ledgerLeader(lv, []), null);
+  }
+});
+
+test('verdict is deducible: the ledger majority is right, everyone else wrong', () => {
+  for (const lv of sweep) {
+    const tallies = M.suspectTallies(lv);
+    assert.equal(Object.values(tallies).reduce((a, b) => a + b, 0), lv.diffs.length, lv.seed);
+    const max = Math.max(...Object.values(tallies));
+    const culprits = M.culpritsFor(lv);
+    assert.ok(culprits.length >= 1);
+    for (const s of M.SUSPECTS) {
+      const v = M.verdictFor(lv, s.id);
+      assert.equal(v.correct, tallies[s.id] === max, `${lv.seed} accuse ${s.id}`);
+      assert.equal(v.points, v.correct ? M.VERDICT_RIGHT_PTS : M.VERDICT_WRONG_PTS);
+    }
+    // Counting the full ledger by hand lands on a culprit: no guessing.
+    const counted = {};
+    for (const e of M.ledgerEntries(lv, lv.diffs.map((d) => d.id))) counted[e.suspectId] = (counted[e.suspectId] || 0) + 1;
+    assert.deepEqual(counted, Object.fromEntries(Object.entries(tallies).filter(([, n]) => n > 0)));
+  }
+});
+
+test('verdict and patrol points join the breakdown sum exactly', () => {
+  const s = M.createScore();
+  M.applyFind(s); M.applyFind(s); M.applyMiss(s); M.applyHintUse(s);
+  let bd = M.breakdown(s);
+  assert.equal(bd.verdictPts, 0);
+  assert.equal(bd.total, bd.findsPts + bd.streakBonus + bd.missPts + bd.hintPts);
+  M.applyVerdict(s, true);
+  bd = M.breakdown(s);
+  assert.equal(bd.verdictPts, 300);
+  assert.equal(bd.total, bd.findsPts + bd.streakBonus + bd.missPts + bd.hintPts + 300);
+  M.applyVerdict(s, false);
+  assert.equal(M.breakdown(s).verdictPts, -100);
+  M.applyPatrolBonus(s, 137);
+  bd = M.breakdown(s);
+  assert.equal(bd.patrolPts, 137);
+  assert.equal(bd.total, bd.findsPts + bd.streakBonus + bd.missPts + bd.hintPts + bd.verdictPts + bd.patrolPts);
+});
+
+test('Dusk Patrol: night scenes only, lantern shrinks to a fair floor, bonus pays time', () => {
+  assert.equal(M.patrolRadius(0), M.PATROL_MAX_RADIUS);
+  assert.equal(M.patrolRadius(M.PATROL_TIME), M.PATROL_MIN_RADIUS);
+  assert.equal(M.patrolRadius(9999), M.PATROL_MIN_RADIUS);
+  let prev = Infinity;
+  for (let t = 0; t <= M.PATROL_TIME; t += 5) {
+    const r = M.patrolRadius(t);
+    assert.ok(r <= prev && r >= M.PATROL_MIN_RADIUS, `radius ${r} at ${t}s`);
+    prev = r;
+  }
+  for (let n = 0; n < 12; n++) {
+    const lv = M.patrolLevel('patrol-test', n);
+    assert.ok(M.PATROL_SCENES.includes(lv.sceneIdx), `pair ${n} scene ${lv.sceneIdx}`);
+    assert.equal(lv.diffs.length, M.patrolSpec(n).diffs);
+    assert.equal(M.solve(lv).length, lv.diffs.length);
+    // Hints still work in the dark: the same pickHint contract.
+    assert.ok(M.pickHint(lv, new Set()) || lv.diffs.length <= 1);
+  }
+  assert.equal(M.patrolBonusFor({ timeLeft: 30, finds: 6 }), 150);
+  assert.equal(M.patrolBonusFor({ timeLeft: -5, finds: 0 }), 0);
+});
+
+test('ROTATE and PATTERN keep every fairness guarantee in the sweep', () => {
+  let rotates = 0, patterns = 0;
+  for (const lv of sweep) {
+    const left = new Map(lv.left.map((o) => [o.id, o]));
+    for (const d of lv.diffs) {
+      if (d.type === 'rotate') {
+        rotates++;
+        assert.ok(d.radius >= 26);
+        assert.equal(M.hitTest(lv, d.anchors[0].x, d.anchors[0].y, new Set()), d.id);
+        assert.equal(left.get(d.objId).rot || 0, 0, 'base specimens stand upright');
+      }
+      if (d.type === 'pattern') {
+        patterns++;
+        assert.ok(d.radius >= 26);
+        assert.equal(M.hitTest(lv, d.anchors[0].x, d.anchors[0].y, new Set()), d.id);
+      }
+    }
+  }
+  assert.ok(rotates > 30 && patterns > 30, `rotate ${rotates}, pattern ${patterns}`);
+});
+
+test('case file: verdicts record, right calls stick, chapters solve at 4', () => {
+  const save = M.defaultSave();
+  let ms = M.mysteryState(save);
+  assert.equal(ms.filed, 0);
+  assert.equal(ms.total, 72);
+  M.recordVerdict(save, 0, 0, { accusedId: 'vera', correct: false });
+  M.recordVerdict(save, 0, 0, { accusedId: 'otto', correct: true });
+  assert.deepEqual(save.mystery['0-0'], { accused: 'otto', correct: true });
+  M.recordVerdict(save, 0, 0, { accusedId: 'vera', correct: false });
+  assert.deepEqual(save.mystery['0-0'], { accused: 'otto', correct: true }, 'a right call is never overwritten');
+  for (let t = 1; t < 4; t++) M.recordVerdict(save, 0, t, { accusedId: 'mira', correct: true });
+  ms = M.mysteryState(save);
+  assert.equal(ms.closed, 4);
+  assert.equal(ms.chapters[0].solved, true);
+  assert.equal(ms.chapters[1].solved, false);
+});
+
+test('save v2 migrates to v3 with progress intact', () => {
+  const v2 = {
+    version: 2,
+    stars: { '0-0': 3, '10-1': 2, '11-5': 3 },
+    blitzBoard: [{ name: 'ABC', score: 500 }],
+    dailyDone: { '2026-12-15': true },
+    dailyEvents: { '2026-12-15': ['F', 'F', 'M'] },
+    stats: { 10: { plays: 2, finds: 15, misses: 4 } },
+    album: ['0-0', '10-1'],
+    settings: { muted: true, onboarded: true },
+  };
+  const save = M.sanitizeSave(v2);
+  assert.equal(save.version, 3);
+  assert.equal(save.stars['0-0'], 3);
+  assert.equal(save.stars['11-5'], 3);
+  assert.deepEqual(save.blitzBoard, [{ name: 'ABC', score: 500 }]);
+  assert.deepEqual(Object.keys(save.dailyDone), ['2026-12-15']);
+  assert.equal(save.stats[10].finds, 15);
+  assert.deepEqual(save.album, ['0-0', '10-1']);
+  assert.equal(save.settings.muted, true);
+  assert.equal(save.settings.onboarded, true);
+  assert.deepEqual(save.mystery, {});
+  assert.equal(save.patrolBest, 0);
+  // Junk case-file entries degrade safely too.
+  const junk = M.sanitizeSave({ mystery: { '0-0': { accused: 'vera', correct: true }, '1-1': { accused: 'nobody', correct: true }, 'bad': { accused: 'vera', correct: true } }, patrolBest: 99999999 });
+  assert.deepEqual(junk.mystery, { '0-0': { accused: 'vera', correct: true } });
+  assert.equal(junk.patrolBest, 1000000);
 });
 
 test('accuracy and result recording feed the album stats', () => {
