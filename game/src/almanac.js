@@ -11,6 +11,8 @@ import { DIFF_KINDS, SUBTLE_KINDS } from './kinds.js';
 import { SUSPECTS } from './verdict.js';
 import { HUNTS_TOTAL, DIFFS_TOTAL, HUNTS_PER_SCENE, VARIANTS_PER_CELL, MODES } from './modes.js';
 import { specimenCatalogue } from './specimens.js';
+import { WAYS_TOTAL } from './mirrorPane.js';
+import { INSTRUMENTS } from './instruments.js';
 
 export function almanacData() {
   const specimens = specimenCatalogue();
@@ -18,6 +20,8 @@ export function almanacData() {
     glasshouses: SCENES.length,
     wings: WINGS.length,
     hunts: HUNTS_TOTAL,
+    ways: WAYS_TOTAL,
+    instruments: INSTRUMENTS.length,
     differences: DIFFS_TOTAL,
     huntsPerGlasshouse: HUNTS_PER_SCENE,
     tiers: TIERS.length,
@@ -39,11 +43,13 @@ export function almanacRows() {
   const a = almanacData();
   return [
     ['Seeded hunts', a.hunts.toLocaleString('en-US')],
+    ['Ways to play', a.ways.toLocaleString('en-US')],
     ['Differences hidden', a.differences.toLocaleString('en-US')],
     ['Glasshouses', `${a.glasshouses} in ${a.wings} wings`],
     ['Named slip kinds', `${a.slipKinds} (${a.subtleKinds} subtle)`],
     ['Curator suspects', String(a.suspects)],
     ['Ways to hunt', `${a.modes} modes`],
+    ['Keeper instruments', String(a.instruments)],
     ['Specimen kinds', `${a.specimenKinds} painted`],
     ['Stars to earn', String(a.starsTotal)],
   ];
@@ -63,5 +69,5 @@ export function wingAlmanac() {
 
 export function almanacLine() {
   const a = almanacData();
-  return `${a.hunts.toLocaleString('en-US')} hunts \u00B7 ${a.differences.toLocaleString('en-US')} differences \u00B7 ${a.slipKinds} named slips \u00B7 ${a.suspects} suspects \u00B7 ${a.modes} modes`;
+  return `${a.hunts.toLocaleString('en-US')} hunts \u00B7 ${a.ways.toLocaleString('en-US')} ways to play \u00B7 ${a.differences.toLocaleString('en-US')} differences \u00B7 ${a.slipKinds} named slips \u00B7 ${a.suspects} suspects \u00B7 ${a.modes} modes \u00B7 ${a.instruments} instruments`;
 }

@@ -36,6 +36,12 @@ export function huntLabelForMode(mode, scene, tier) {
   const variant = variantForMode(mode);
   return variant === null ? null : huntNumberLabel(scene, tier, variant);
 }
+/** The catalogue label with its Mirror Twin named, when the twin is in play. */
+export function huntLabelWithTwin(mode, scene, tier, mirrored) {
+  const base = huntLabelForMode(mode, scene, tier);
+  if (!mirrored) return base;
+  return base ? `${base} \u00B7 Mirror Twin` : 'Mirror Twin';
+}
 
 export const campaignSeed = (scene, tier) => huntSeed(scene, tier, 0);
 export const masterySeed = (scene, tier) => huntSeed(scene, tier, 1);
@@ -44,7 +50,7 @@ export const masteryLevel = (scene, tier) => huntLevel(scene, tier, 1);
 export const zenLevel = (scene, tier) => huntLevel(scene, tier, 2);
 
 export const MODES = [
-  { id: 'campaign', name: 'Campaign: The Case', blurb: '1,152 seeded hunts \u00B7 verdicts' },
+  { id: 'campaign', name: 'Campaign: The Case', blurb: '2,304 ways \u00B7 hunts + mirror twins' },
   { id: 'fuse', name: 'Fuse Hunt', blurb: 'lantern oil burns \u00B7 partial verdicts' },
   { id: 'blitz', name: 'Timed Blitz', blurb: '120s \u00B7 leaderboard' },
   { id: 'patrol', name: 'Dusk Patrol', blurb: 'night pairs \u00B7 lantern' },

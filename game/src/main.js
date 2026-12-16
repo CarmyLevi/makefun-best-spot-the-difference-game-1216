@@ -1,9 +1,11 @@
 // main.js — Lumen Botanica UI, input, audio and screens.
 // All rules live in the model modules; this file presents them: the play
-// screen with its lantern-oil fuse bar and named-slip Evidence Ledger,
-// the Gallery and Codex screens, the Verdict (full or partial when the
-// fuse runs dry), campaign map, daily streaks and results. It also
-// stages the deterministic ?shot= renders for the entry screenshots.
+// screen with its lantern-oil fuse bar, the Keeper's Instruments strip
+// (Combo Meter, Chime Ladder, Fuse Rewind, Mirror Twin, Par Bar, Hint
+// Compass) and the named-slip Evidence Ledger, the Gallery and Codex
+// screens, the Verdict (full or partial when the fuse runs dry),
+// campaign map, daily streaks and results. It also stages the
+// deterministic ?shot= renders for the entry screenshots.
 
 import * as M from './model.js';
 import { drawPanel } from './render.js';
@@ -15,9 +17,9 @@ const PANEL_RECT = [
   { x: 18, y: 112, w: 587, h: 440 },
   { x: 675, y: 112, w: 587, h: 440 },
 ];
-const TITLE_LINE = '16 glasshouses \u00B7 1,152 seeded hunts \u00B7 20 named slips \u00B7 8 modes \u00B7 fuse-timer verdicts';
-const SAVE_KEY = 'lumen-botanica-save-v5';
-const SAVE_KEYS_OLD = ['lumen-botanica-save-v4', 'lumen-botanica-save-v3', 'lumen-botanica-save-v2'];
+const TITLE_LINE = '16 glasshouses \u00B7 2,304 ways to play \u00B7 20 rated slips \u00B7 6 Keeper instruments';
+const SAVE_KEY = 'lumen-botanica-save-v6';
+const SAVE_KEYS_OLD = ['lumen-botanica-save-v5', 'lumen-botanica-save-v4', 'lumen-botanica-save-v3', 'lumen-botanica-save-v2'];
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -66,9 +68,16 @@ function tone(freq, dur, type = 'sine', gain = 0.12, when = 0) {
   osc.start(t0); osc.stop(t0 + dur + 0.05);
 }
 const SCALE = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2, 9 / 4, 5 / 2];
-function chimeFind(streak, root) {
-  tone(root * SCALE[Math.min(streak, SCALE.length - 1)], 0.5, 'sine', 0.14);
-  tone(root * SCALE[Math.min(streak, SCALE.length - 1)] * 2, 0.3, 'triangle', 0.05);
+function playNotes(notes) {
+  if (!settings().chimes) return;
+  notes.forEach((n) => tone(n.freq, n.dur, n.type, n.gain, n.delay));
+}
+/** The Chime Ladder: one pentatonic glass note per find, higher with the combo. */
+function chimeFind(chain, root) {
+  playNotes(M.chimeSequence(chain, root));
+}
+function chimeRewind(root) {
+  playNotes(M.rewindChimeNotes(root));
 }
 function thudMiss() { tone(138, 0.22, 'triangle', 0.1); }
 function fanfare(root) { [0, 2, 4, 5].forEach((i, k) => tone(root * SCALE[i], 0.6, 'sine', 0.12, k * 0.09)); }
@@ -130,6 +139,11 @@ function newRun(mode, opts = {}) {
     verdict: null,
     partial: false,
     score: M.createScore(),
+    combo: M.createCombo(),
+    rewind: M.createRewind(),
+    mirror: !!opts.mirror,
+    baseLevel: null,
+    instrumentsRecorded: false,
     events: [],
     hintStage: 0,
     hintTarget: null,
@@ -163,6 +177,8 @@ function loadLevel(run) {
     case 'patrol': run.level = M.patrolLevel(run.runSeed, n); break;
     case 'fuse': run.level = M.fuseLevel(run.runSeed, n); break;
   }
+  run.baseLevel = run.level;
+  run.level = run.mirror ? M.mirrorLevel(run.baseLevel) : run.baseLevel;
   run.scene = run.level.sceneIdx;
   run.tier = run.level.tier;
   run.found = new Set();
@@ -170,6 +186,9 @@ function loadLevel(run) {
   run.levelElapsed = 0;
   run.verdict = null;
   run.partial = false;
+  run.combo = M.createCombo();
+  run.rewind = M.createRewind();
+  run.instrumentsRecorded = false;
   run.hintStage = 0; run.hintTarget = null;
   run.missesSinceFind = 0;
   run.lastFindAt = run.elapsed;
@@ -199,18 +218,22 @@ function doFind(run, diffId) {
   run.found.add(diffId);
   run.foundOrder.push(diffId);
   M.applyFind(run.score);
+  const cr = M.applyComboFind(run.combo);
+  M.applyComboBonus(run.score, cr.bonus);
+  const banked = M.earnRewind(run.rewind, cr.chain);
   run.events.push('F');
   run.missesSinceFind = 0;
   run.lastFindAt = run.elapsed;
   run.hintStage = 0; run.hintTarget = null;
-  chimeFind(run.score.streak, M.SCENES[run.scene].root);
+  chimeFind(cr.chain, M.SCENES[run.scene].root);
   const entry = M.ledgerEntries(run.level, run.foundOrder).at(-1);
-  say(`Slip ${entry.n}: \u201C${entry.slip}\u201D — ${entry.suspectName}\u2019s hand`, 1900);
+  say(`Slip ${entry.n}: \u201C${entry.slip}\u201D — ${entry.suspectName}\u2019s hand${cr.multiplier >= 2 ? ` \u00B7 COMBO x${cr.multiplier}` : ''}${banked ? ' \u00B7 rewind banked' : ''}`, 1900);
   if (remaining(run) === 0) completeLevel(run);
 }
 
 function doMiss(run, x, y) {
   M.applyMiss(run.score);
+  M.applyComboMiss(run.combo);
   run.events.push('M');
   run.missesSinceFind++;
   run.missMarks.push({ x, y, at: run.elapsed });
@@ -224,6 +247,41 @@ function tryMark(run, panel, x, y) {
   const hit = M.hitTest(run.level, x, y, run.found);
   if (hit) doFind(run, hit);
   else doMiss(run, x, y);
+}
+
+/** Spend the Fuse Rewind token: +15s of lantern oil, once per hunt. */
+function useRewindAction(run) {
+  const r = M.useRewind(run.rewind, run.fuse);
+  if (r.ok) {
+    chimeRewind(M.SCENES[run.scene].root);
+    say(`Fuse Rewind — +${r.added}s of oil poured back into the lantern`, 2000);
+  } else {
+    say(`Rewind: ${M.rewindHint(run.rewind, run.fuse)}`, 1600);
+  }
+}
+
+/** Flip the shifted pane to its Mirror Twin (or back); finds carry across. */
+function setMirror(run, on) {
+  run.mirror = on;
+  run.level = on ? M.mirrorLevel(run.baseLevel) : run.baseLevel;
+  if (run.hintTarget) run.hintTarget = run.level.diffs.find((d) => d.id === run.hintTarget.id) || null;
+  run.missMarks = run.missMarks.map((m) => ({ ...m, x: M.mirrorX(m.x) }));
+}
+function toggleMirror(run) {
+  setMirror(run, !run.mirror);
+  say(run.mirror ? 'Mirror Twin — the shifted pane is reflected; every slip still hides fair' : 'Mirror Twin off — the shifted pane stands as grown', 1800);
+}
+
+/** File this hunt's instrument records once, however the hunt ends. */
+function finishInstruments(run, cleared) {
+  if (run.instrumentsRecorded) return;
+  run.instrumentsRecorded = true;
+  M.recordInstruments(save, {
+    bestChain: run.combo ? run.combo.best : 0,
+    rewindUsed: run.rewind ? run.rewind.used : false,
+    mirrorClear: !!(cleared && run.mirror),
+  });
+  persist();
 }
 
 function useHint(run) {
@@ -245,10 +303,12 @@ function useHint(run) {
   run.hintStage = 1;
   M.applyHintUse(run.score);
   run.events.push('H');
-  say(pity ? 'Pity hint (free): look in the glowing quarter' : 'Hint: look in the glowing quarter');
+  const compass = M.compassFromLastFind(run.level, run.foundOrder);
+  say(`${pity ? 'Pity hint (free)' : 'Hint'}: glowing quarter \u00B7 compass ${compass ? compass.label : '\u2014'}`, 2200);
 }
 
 function completeLevel(run) {
+  finishInstruments(run, true);
   fanfare(M.SCENES[run.scene].root);
   const fuseBonus = M.fuseBonusFor(run.fuse);
   if (run.mode === 'campaign' || run.mode === 'mastery') {
@@ -312,6 +372,7 @@ function completeLevel(run) {
 /** The lantern oil ran out: the hunt ends, the slips filed still speak. */
 function fuseExpired(run) {
   if (run.finished) return;
+  finishInstruments(run, false);
   const partialModes = ['campaign', 'mastery', 'daily', 'fuse'];
   if (partialModes.includes(run.mode) && run.found.size > 0) {
     run.partial = true;
@@ -349,6 +410,7 @@ function accuse(run, suspectId) {
 
 function timeOut(run) {
   run.finished = true;
+  finishInstruments(run, false);
   stopAmbience();
   const bd = M.breakdown(run.score);
   if (run.mode === 'patrol') { save.patrolBest = Math.max(save.patrolBest || 0, bd.total); persist(); }
@@ -445,22 +507,24 @@ function drawMenu() {
   text('Keeper settings', 140, 532, 17, '#e8b04b', 'left', 'sans-serif', 'bold');
   const toggles = [
     ['Sound', !settings().muted, () => { settings().muted = !settings().muted; if (settings().muted) stopAmbience(); persist(); }],
+    ['Chimes', settings().chimes, () => { settings().chimes = !settings().chimes; persist(); }],
     ['Living specimens', settings().livingOn, () => { settings().livingOn = !settings().livingOn; persist(); }],
     ['Reduced motion', settings().reducedMotion, () => { settings().reducedMotion = !settings().reducedMotion; persist(); }],
     ['High contrast', settings().highContrast, () => { settings().highContrast = !settings().highContrast; persist(); }],
     ['Plain gold rings', settings().plainMarkers, () => { settings().plainMarkers = !settings().plainMarkers; persist(); }],
   ];
   toggles.forEach(([label, on, action], i) => {
-    const x = 140 + i * 208;
-    button(x, 552, 192, 50, `${on ? '\u2713' : '\u2014'} ${label}`, action, { size: 14.5 });
+    const x = 140 + i * 172;
+    button(x, 552, 160, 50, `${on ? '\u2713' : '\u2014'} ${label}`, action, { size: 13.5 });
   });
   const js = M.journalState(save);
   const ms = M.mysteryState(save);
   text(`The Swapped Specimens: ${ms.closed}/${ms.total} verdicts right \u00B7 Journal ${js.entries.filter((e) => e.unlocked).length}/${M.SCENES.length} \u00B7 Tools: ${js.tools.hintSlot ? '+1 hint slot' : 'hint slot locked'} \u00B7 ${js.tools.wideMagnifier ? 'wide loupe' : 'loupe locked'} \u00B7 ${js.tools.compass ? 'quadrant compass' : 'compass locked'}`, W / 2, 638, 15, 'rgba(247,242,226,0.8)', 'center');
   text('Fair by construction: exact slip counts, no overlaps, royal hit radius, hints never point at the last one, every verdict deducible from the ledger.', W / 2, 666, 14, 'rgba(247,242,226,0.55)', 'center');
-  text(M.galleryTotalsLine(), W / 2, 694, 14.5, '#e8b04b', 'center', 'sans-serif', 'bold');
-  text(`Keeper\u2019s Almanac: ${M.almanacLine()} \u00B7 ${M.almanacData().specimenKinds} specimen kinds`, W / 2, 718, 13, 'rgba(247,242,226,0.65)', 'center');
-  if (S.message && now() < S.messageUntil) text(S.message, W / 2, 748, 17, '#f7e08b', 'center', 'sans-serif', 'bold');
+  text(M.galleryTotalsLine(), W / 2, 690, 14.5, '#e8b04b', 'center', 'sans-serif', 'bold');
+  text(`Keeper\u2019s Almanac: ${M.almanacLine()} \u00B7 ${M.almanacData().specimenKinds} specimen kinds`, W / 2, 712, 12.5, 'rgba(247,242,226,0.65)', 'center');
+  text(M.instrumentsLine(), W / 2, 734, 13, '#7fb069', 'center', 'sans-serif', 'bold');
+  if (S.message && now() < S.messageUntil) text(S.message, W / 2, 760, 17, '#f7e08b', 'center', 'sans-serif', 'bold');
 }
 
 // ------------------------------------------------------------------ campaign map & journal
@@ -512,7 +576,7 @@ function drawCampaign() {
   drawBackground();
   drawHeader(false);
   const mastery = S.mapMode === 'mastery';
-  text(mastery ? 'Mastery — same scenes, fresh shifts' : 'The Swapped Specimens — 16 chapters \u00D7 6 tiers \u00D7 12 seeded variants = 1,152 hunts', 24, 96, 19, '#f7f2e2', 'left', 'sans-serif', 'bold');
+  text(mastery ? 'Mastery — same scenes, fresh shifts' : 'The Swapped Specimens — 16 chapters \u00D7 6 tiers \u00D7 12 variants = 1,152 hunts + mirror twins = 2,304 ways', 24, 96, 18, '#f7f2e2', 'left', 'sans-serif', 'bold');
   button(W - 180, 78, 156, 44, 'Menu', () => go('menu'), { size: 16 });
   button(W - 348, 78, 156, 44, 'Gallery', () => go('gallery'), { size: 16 });
 
@@ -713,6 +777,62 @@ function drawFuse(run, t) {
   ctx.fillStyle = '#fff3c4'; ctx.fill();
 }
 
+/** The Keeper's Instruments strip: combo, chimes, rewind, par, compass, mirror. */
+function drawInstruments(run) {
+  const y = 556, h = 30;
+  rr(18, y, W - 36, h, 10);
+  ctx.fillStyle = 'rgba(12,39,24,0.88)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(201,162,39,0.55)'; ctx.lineWidth = 1.4; ctx.stroke();
+  const cs = M.comboState(run.combo);
+  text(cs.label, 32, y + h / 2, 15, cs.chain >= 2 ? '#f2c14e' : 'rgba(247,242,226,0.75)', 'left', 'sans-serif', 'bold');
+  M.comboSegments(run.combo).forEach((seg, i) => {
+    const x = 132 + i * 22;
+    rr(x, y + 9, 17, 12, 3);
+    ctx.fillStyle = seg.lit ? (seg.isRewindStep ? '#e4572e' : '#f2c14e') : 'rgba(247,242,226,0.14)';
+    ctx.fill();
+    ctx.strokeStyle = seg.isRewindStep ? '#e4572e' : 'rgba(247,242,226,0.35)'; ctx.lineWidth = 1.2; ctx.stroke();
+  });
+  text('CHIME', 258, y + h / 2, 11.5, 'rgba(247,242,226,0.7)', 'left', 'sans-serif', 'bold');
+  M.ladderState(run.combo.chain).forEach((rung, i) => {
+    const x = 312 + i * 21, cy = y + 21 - i * 2.6;
+    ctx.beginPath(); ctx.arc(x, cy, 6.4, 0, Math.PI * 2);
+    ctx.fillStyle = rung.lit ? '#f7e08b' : 'rgba(247,242,226,0.16)'; ctx.fill();
+    ctx.strokeStyle = rung.isRewindStep ? '#e4572e' : 'rgba(247,242,226,0.4)'; ctx.lineWidth = rung.isRewindStep ? 1.8 : 1.1; ctx.stroke();
+  });
+  const rw = M.rewindState(run.rewind, run.fuse);
+  rr(430, y + 4, 122, 22, 11);
+  ctx.fillStyle = rw.canUse ? '#c9a227' : 'rgba(247,242,226,0.1)'; ctx.fill();
+  ctx.strokeStyle = rw.canUse ? '#8a6a1a' : 'rgba(247,242,226,0.3)'; ctx.lineWidth = 1.3; ctx.stroke();
+  text(rw.label, 491, y + h / 2, 13.5, rw.canUse ? '#22301f' : 'rgba(247,242,226,0.65)', 'center', 'sans-serif', 'bold');
+  S.regions.push({ x: 430, y: y + 4, w: 122, h: 22, action: () => useRewindAction(run) });
+  const par = M.parState({ level: run.level, elapsed: run.levelElapsed, found: run.found.size, total: run.level.diffs.length });
+  text(par.label, 570, y + 11, 13, M.gradeColor(par.grade), 'left', 'sans-serif', 'bold');
+  rr(570, y + 20, 170, 6, 3);
+  ctx.fillStyle = 'rgba(247,242,226,0.14)'; ctx.fill();
+  rr(570, y + 20, Math.max(5, 170 * par.fraction), 6, 3);
+  ctx.fillStyle = M.gradeColor(par.grade); ctx.fill();
+  const compass = run.hintStage >= 1 ? M.compassFromLastFind(run.level, run.foundOrder) : null;
+  text('COMPASS', 772, y + h / 2, 11.5, 'rgba(247,242,226,0.7)', 'left', 'sans-serif', 'bold');
+  if (compass) {
+    const ang = M.compassAngle(compass);
+    const nx = 856, ny = y + h / 2;
+    ctx.beginPath(); ctx.arc(nx, ny, 10, 0, Math.PI * 2);
+    ctx.strokeStyle = '#c9a227'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(nx, ny); ctx.lineTo(nx + Math.cos(ang) * 8, ny + Math.sin(ang) * 8);
+    ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 2.2; ctx.stroke();
+    text(compass.label, 874, y + h / 2, 14, '#f7e08b', 'left', 'sans-serif', 'bold');
+  } else {
+    text('\u2014 spend a hint', 856, y + h / 2, 12, 'rgba(247,242,226,0.5)', 'left');
+  }
+  if (run.mirror) {
+    rr(1052, y + 4, 196, 22, 11);
+    ctx.fillStyle = 'rgba(127,176,105,0.85)'; ctx.fill();
+    text('\u25D0 MIRROR TWIN', 1150, y + h / 2, 13.5, '#12240f', 'center', 'sans-serif', 'bold');
+  } else {
+    text('mirror twin off \u00B7 T', 1248, y + h / 2, 11.5, 'rgba(247,242,226,0.45)', 'right');
+  }
+}
+
 function drawPlay(t) {
   const run = S.run;
   drawBackground();
@@ -728,14 +848,14 @@ function drawPlay(t) {
   text(run.mode === 'campaign' || run.mode === 'mastery'
     ? `Ch.${chap.n} ${chap.title} \u00B7 ${scene.name} \u00B7 ${M.TIERS[run.tier].name} tier`
     : `${scene.name} \u00B7 ${run.mode === 'patrol' ? `Dusk Patrol pair ${run.levelIndex + 1}` : run.mode === 'fuse' ? `Fuse Hunt pair ${run.levelIndex + 1}` : run.mode}`, 24, 76, 14.5, '#e8b04b', 'left');
-  const huntLabel = M.huntLabelForMode(run.mode, run.scene, run.tier);
+  const huntLabel = M.huntLabelWithTwin(run.mode, run.scene, run.tier, run.mirror);
   text(huntLabel ? `${huntLabel} \u00B7 Seed ${run.level.seed}` : `Seed ${run.level.seed}`, 24, 94, 11, 'rgba(247,242,226,0.6)', 'left', 'sans-serif', 'bold');
   rr(W / 2 - 120, 10, 240, 78, 14);
   ctx.fillStyle = 'rgba(201,162,39,0.22)'; ctx.fill();
   ctx.strokeStyle = '#c9a227'; ctx.lineWidth = 2.2; ctx.stroke();
   text(`${left} left`, W / 2, 40, 38, '#f7f2e2', 'center', 'sans-serif', 'bold');
   text(`${run.found.size} of ${run.level.diffs.length} found`, W / 2, 68, 14.5, '#cfe8c9', 'center');
-  text(`Score ${run.mode === 'zen' ? bd.findsPts + bd.streakBonus : bd.total}`, W - 24, 30, 21, '#f7f2e2', 'right', 'sans-serif', 'bold');
+  text(`Score ${run.mode === 'zen' ? bd.findsPts + bd.streakBonus + bd.comboPts : bd.total}`, W - 24, 30, 21, '#f7f2e2', 'right', 'sans-serif', 'bold');
   if (fs) text(`Fuse ${fs.label}`, W - 24, 56, 16, fs.urgent ? '#e88' : '#cfe8c9', 'right', 'sans-serif', 'bold');
   else text(`Elapsed ${M.formatCountdown(run.elapsed)}`, W - 24, 56, 16, '#cfe8c9', 'right', 'sans-serif', 'bold');
   if (run.score.streak >= 2) text(`Streak x${run.score.streak}`, W - 24, 80, 15, '#f2c14e', 'right', 'sans-serif', 'bold');
@@ -760,10 +880,11 @@ function drawPlay(t) {
     drawPanel(oc, scene, objects, { ...panelOpts, finder: run.finderVisible && run.finder.panel === p ? run.finder : null });
     const r = PANEL_RECT[p];
     ctx.drawImage(offscreens[p], v.x * 2, v.y * 2, v.w * 2, v.h * 2, r.x, r.y, r.w, r.h);
-    const label = p === 0 ? 'Original pane' : (blinkOriginal ? 'Original (blink)' : 'Shifted pane');
-    rr(r.x + 10, r.y + 10, 128, 26, 8);
-    ctx.fillStyle = 'rgba(12,39,24,0.78)'; ctx.fill();
-    text(label, r.x + 74, r.y + 24, 13, '#f7f2e2', 'center', 'sans-serif', 'bold');
+    const label = p === 0 ? 'Original pane' : (blinkOriginal ? 'Original (blink)' : (run.mirror ? 'Shifted \u00B7 MIRROR TWIN' : 'Shifted pane'));
+    const lw = run.mirror && p === 1 && !blinkOriginal ? 178 : 128;
+    rr(r.x + 10, r.y + 10, lw, 26, 8);
+    ctx.fillStyle = run.mirror && p === 1 && !blinkOriginal ? 'rgba(31,111,67,0.85)' : 'rgba(12,39,24,0.78)'; ctx.fill();
+    text(label, r.x + 10 + lw / 2, r.y + 24, 13, '#f7f2e2', 'center', 'sans-serif', 'bold');
   });
 
   // Dusk Patrol darkness outside the lantern.
@@ -817,59 +938,62 @@ function drawPlay(t) {
     ctx.strokeStyle = 'rgba(247,242,226,0.7)'; ctx.lineWidth = 1.6; ctx.stroke();
   }
 
+  drawInstruments(run);
+
   // Evidence Ledger: every find filed as a named slip sentence.
-  const ly = 560;
-  rr(18, ly, W - 36, 88, 12);
+  const ly = 592;
+  rr(18, ly, W - 36, 72, 12);
   ctx.fillStyle = 'rgba(247,242,226,0.07)'; ctx.fill();
   ctx.strokeStyle = 'rgba(201,162,39,0.55)'; ctx.lineWidth = 1.6; ctx.stroke();
-  text('EVIDENCE LEDGER', 32, ly + 20, 13.5, '#e8b04b', 'left', 'sans-serif', 'bold');
+  text('EVIDENCE LEDGER', 32, ly + 16, 13.5, '#e8b04b', 'left', 'sans-serif', 'bold');
   const entries = M.ledgerEntries(run.level, run.foundOrder);
   const leader = M.ledgerLeader(run.level, run.foundOrder);
-  text(leader ? `points to ${leader.suspect.name} (${leader.count}/${leader.of})` : 'no evidence yet — find a slip', 32, ly + 44, 12.5, 'rgba(247,242,226,0.8)', 'left');
-  text(fs ? `oil ${fs.label} — verdict at 0:00` : 'zen hunt', 32, ly + 66, 11.5, fs && fs.urgent ? '#e88' : 'rgba(247,242,226,0.55)', 'left');
+  text(leader ? `points to ${leader.suspect.name} (${leader.count}/${leader.of})` : 'no evidence yet — find a slip', 32, ly + 37, 12.5, 'rgba(247,242,226,0.8)', 'left');
+  text(fs ? `oil ${fs.label} — verdict at 0:00` : 'zen hunt', 32, ly + 57, 11.5, fs && fs.urgent ? '#e88' : 'rgba(247,242,226,0.55)', 'left');
+  if (entries.length > 4) text(`+${entries.length - 4} earlier`, 196, ly + 16, 10.5, 'rgba(247,242,226,0.55)', 'left');
   const shown = entries.slice(-4);
   shown.forEach((e, i) => {
     const x = 252 + i * 252;
-    rr(x, ly + 6, 242, 64, 9);
+    rr(x, ly + 5, 242, 58, 9);
     ctx.fillStyle = 'rgba(12,39,24,0.88)'; ctx.fill();
     ctx.strokeStyle = e.color; ctx.lineWidth = 2; ctx.stroke();
-    text(`${e.icon} #${e.n} ${M.DIFF_KIND_BY_ID[e.type].name}`, x + 12, ly + 19, 12, e.color, 'left', 'sans-serif', 'bold');
-    wrapText(`\u201C${e.slip}\u201D`, x + 12, ly + 35, 218, 12.5, '#f7f2e2', 14, 'left', 'bold');
-    text(`\u2192 ${e.suspectName}`, x + 12, ly + 63, 11, 'rgba(247,242,226,0.7)', 'left');
+    text(`${e.icon} #${e.n} ${M.DIFF_KIND_BY_ID[e.type].name}`, x + 12, ly + 16, 12, e.color, 'left', 'sans-serif', 'bold');
+    wrapText(`\u201C${e.slip}\u201D`, x + 12, ly + 30, 218, 12.5, '#f7f2e2', 13, 'left', 'bold');
+    text(`\u2192 ${e.suspectName}`, x + 12, ly + 54, 11, 'rgba(247,242,226,0.7)', 'left');
   });
-  if (!entries.length) text('Each difference you spot is filed here as a named slip — \u201Ctulip turned pink\u201D, \u201Csunflower petals: 7\u21925\u201D — signed by its curator.', 252, ly + 44, 13.5, 'rgba(247,242,226,0.65)', 'left');
-  if (entries.length > 4) text(`+${entries.length - 4} earlier slips filed in the journal`, 252, ly + 80, 10.5, 'rgba(247,242,226,0.5)', 'left');
+  if (!entries.length) text('Each difference you spot is filed here as a named slip — \u201Ctulip turned pink\u201D, \u201Csunflower petals: 7\u21925\u201D — signed by its curator.', 252, ly + 37, 13.5, 'rgba(247,242,226,0.65)', 'left');
 
   // Bottom control bar.
-  const by = 656;
+  const by = 670;
   const pity = M.pityReady({ missesSinceFind: run.missesSinceFind, stuckSec: run.elapsed - run.lastFindAt });
   const hintLabel = run.hintStage === 1 ? 'Hint: ring it' : pity && run.mode !== 'zen' ? 'Pity hint (free)' : `Hint (${run.bank.charges})`;
-  button(24, by, 196, 50, hintLabel, () => useHint(run), { size: 16 });
-  button(232, by, 196, 50, M.blinkLabel(run.blinkState), () => M.toggleBlink(run.blinkState), { size: 16 });
-  button(440, by, 196, 50, M.loupeLabel(run.magnifier), () => { run.magnifier = !run.magnifier; }, { size: 16 });
-  button(648, by, 196, 50, run.zoom.z > 1 ? `Zoom ${run.zoom.z.toFixed(1)}x — reset` : 'Zoom: scroll', () => { run.zoom = { z: 1, cx: M.PANEL_W / 2, cy: M.PANEL_H / 2 }; }, { size: 15 });
-  button(856, by, 196, 50, 'Codex', () => go('codex'), { size: 16 });
-  button(1064, by, 192, 50, 'Menu', () => { stopAmbience(); go('menu'); }, { size: 16 });
+  button(24, by, 168, 46, hintLabel, () => useHint(run), { size: 15 });
+  button(200, by, 168, 46, M.blinkLabel(run.blinkState), () => M.toggleBlink(run.blinkState), { size: 15 });
+  button(376, by, 168, 46, M.loupeLabel(run.magnifier), () => { run.magnifier = !run.magnifier; }, { size: 15 });
+  button(552, by, 168, 46, run.mirror ? 'Mirror: on' : 'Mirror Twin', () => toggleMirror(run), { size: 15, primary: run.mirror });
+  button(728, by, 168, 46, run.zoom.z > 1 ? `Zoom ${run.zoom.z.toFixed(1)}x — reset` : 'Zoom: scroll', () => { run.zoom = { z: 1, cx: M.PANEL_W / 2, cy: M.PANEL_H / 2 }; }, { size: 14 });
+  button(904, by, 168, 46, 'Codex', () => go('codex'), { size: 15 });
+  button(1080, by, 176, 46, 'Menu', () => { stopAmbience(); go('menu'); }, { size: 15 });
 
   // Itemised score + hint charges + compass, compact under the controls.
   const scoreLine = run.mode === 'zen'
-    ? `Finds ${run.score.finds} \u00D7 100 = ${bd.findsPts} \u00B7 Streak +${bd.streakBonus} \u00B7 Zen: misses and hints free`
-    : `Finds ${run.score.finds}\u00D7100=${bd.findsPts} \u00B7 Streak +${bd.streakBonus} \u00B7 Misses ${bd.missPts} \u00B7 Hints ${bd.hintPts}${bd.fusePts ? ` \u00B7 Fuse +${bd.fusePts}` : ''}${bd.patrolPts ? ` \u00B7 Patrol +${bd.patrolPts}` : ''} \u00B7 Total ${bd.total}`;
-  text(scoreLine, 24, by + 68, 13.5, '#cfe8c9', 'left');
-  text('Hint charges', 440, by + 68, 12.5, 'rgba(247,242,226,0.7)', 'left');
+    ? `Finds ${run.score.finds} \u00D7 100 = ${bd.findsPts} \u00B7 Streak +${bd.streakBonus} \u00B7 Combo +${bd.comboPts} \u00B7 Zen: misses and hints free`
+    : `Finds ${run.score.finds}\u00D7100=${bd.findsPts} \u00B7 Streak +${bd.streakBonus} \u00B7 Combo +${bd.comboPts} \u00B7 Misses ${bd.missPts} \u00B7 Hints ${bd.hintPts}${bd.fusePts ? ` \u00B7 Fuse +${bd.fusePts}` : ''}${bd.patrolPts ? ` \u00B7 Patrol +${bd.patrolPts}` : ''} \u00B7 Total ${bd.total}`;
+  text(scoreLine, 24, by + 62, 13.5, '#cfe8c9', 'left');
+  text('Hint charges', 552, by + 62, 12.5, 'rgba(247,242,226,0.7)', 'left');
   for (let i = 0; i < run.bank.max; i++) {
-    ctx.beginPath(); ctx.arc(540 + i * 24, by + 68, 8, 0, Math.PI * 2);
+    ctx.beginPath(); ctx.arc(646 + i * 24, by + 62, 8, 0, Math.PI * 2);
     ctx.fillStyle = i < run.bank.charges ? '#f2c14e' : 'rgba(247,242,226,0.15)'; ctx.fill();
     ctx.strokeStyle = 'rgba(247,242,226,0.4)'; ctx.stroke();
   }
-  text(pity ? 'Pity hint ready' : `Pity in ${Math.max(0, 6 - run.missesSinceFind)} misses`, 440, by + 90, 12, pity ? '#f2c14e' : 'rgba(247,242,226,0.55)', 'left');
+  text(pity ? 'Pity hint ready' : `Pity in ${Math.max(0, 6 - run.missesSinceFind)} misses`, 552, by + 84, 12, pity ? '#f2c14e' : 'rgba(247,242,226,0.55)', 'left');
   if (M.journalState(save).tools.compass) {
     const counts = [0, 0, 0, 0];
     M.remainingDiffs(run.level, run.found).forEach((d) => counts[M.hintQuadrant(d)]++);
-    text(`Compass ${counts.join(' \u00B7 ')}`, 648, by + 68, 12.5, '#e8b04b', 'left', 'sans-serif', 'bold');
+    text(`Quadrants ${counts.join(' \u00B7 ')}`, 728, by + 62, 12.5, '#e8b04b', 'left', 'sans-serif', 'bold');
   }
-  text('Click either pane \u00B7 scroll zooms \u00B7 hold B peeks', 856, by + 68, 12, 'rgba(247,242,226,0.6)', 'left');
-  if (S.message && now() < S.messageUntil) text(S.message, 856, by + 92, 14, '#f7e08b', 'left', 'sans-serif', 'bold');
+  text('Click either pane \u00B7 T mirror \u00B7 R rewind \u00B7 B peeks', 904, by + 62, 12, 'rgba(247,242,226,0.6)', 'left');
+  if (S.message && now() < S.messageUntil) text(S.message, 904, by + 86, 14, '#f7e08b', 'left', 'sans-serif', 'bold');
 }
 
 // ------------------------------------------------------------------ verdict
@@ -948,6 +1072,7 @@ function drawResults() {
   const rows = [
     ['Finds', `${run.score.finds} \u00D7 100`, bd.findsPts],
     ['Streak bonus (best x' + run.score.bestStreak + ')', '', bd.streakBonus],
+    ...(bd.comboPts ? [['Combo bonus', `best combo x${Math.min(5, run.combo ? run.combo.best : 1)}${run.mirror ? ' \u00B7 mirror twin' : ''}`, bd.comboPts]] : []),
     ['Misses', `${run.score.misses} \u00D7 \u221225`, bd.missPts],
     ['Hints', `${run.score.hints} \u00D7 \u221240`, bd.hintPts],
     ...(bd.fusePts ? [['Fuse bonus', 'oil left in the lantern', bd.fusePts]] : []),
@@ -1009,9 +1134,9 @@ function drawResults() {
 // ------------------------------------------------------------------ onboarding
 
 const ONBOARDING = [
-  ['1. Two panes, one swapper', 'Someone on the curator staff is swapping specimens between the twin panes. Click or tap a difference on EITHER pane — a tulip turned pink, petals 7\u21925, a shadow slid sideways. The Codex catalogues all 20 named slips.'],
-  ['2. File slips, beat the fuse', 'Each find files a named slip in the Evidence Ledger, signed by its curator. The lantern-oil fuse burns while you hunt: clear the pair for a fuse bonus, or run dry and deliver a partial verdict on the slips you hold. Hints glow, then ring, and never point at the last difference.'],
-  ['3. Stars grow the glasshouse', 'Finish hunts to earn stars across 1,152 seeded hunts in 16 glasshouses — every hunt numbered in the Keeper\u2019s Almanac. Stars press specimens into your Journal, restore the glasshouse pane by pane, and unlock permanent tools. 3 stars = at most one miss, no hints.'],
+  ['1. Two panes, one swapper', 'Someone on the curator staff is swapping specimens between the twin panes. Click or tap a difference on EITHER pane — a tulip turned pink, petals 7\u21925, a shadow slid sideways. The Codex catalogues all 20 rated slips, and every hunt has a Mirror Twin (T) for fresh eyes.'],
+  ['2. File slips, beat the fuse', 'Each find files a named slip in the Evidence Ledger, signed by its curator. The lantern-oil fuse burns while you hunt: chain finds to climb the Combo Meter x1\u2013x5 (the chimes climb with you), bank a Fuse Rewind at x4 for +15s of oil, and watch the Par Bar grade your pace. Hints glow, ring, and read a compass wind — never at the last difference.'],
+  ['3. Stars grow the glasshouse', 'Finish hunts to earn stars across 2,304 ways to play — 1,152 seeded hunts plus their mirror twins in 16 glasshouses, every hunt numbered in the Keeper\u2019s Almanac. Stars press specimens into your Journal, restore the glasshouse pane by pane, and unlock permanent tools. 3 stars = at most one miss, no hints.'],
 ];
 function drawOnboarding() {
   ctx.fillStyle = 'rgba(8,26,16,0.82)'; ctx.fillRect(0, 0, W, H);
@@ -1125,6 +1250,8 @@ window.addEventListener('keydown', (e) => {
       e.preventDefault(); break;
     }
     case 'h': case 'H': useHint(run); break;
+    case 'r': case 'R': useRewindAction(run); break;
+    case 't': case 'T': toggleMirror(run); break;
     case 'm': case 'M': run.magnifier = !run.magnifier; break;
     case 'b': case 'B': run.blinkState.holdOriginal = true; break;
     case 'Escape': stopAmbience(); go('menu'); break;
@@ -1155,22 +1282,44 @@ function stagedSave() {
   s.mystery['12-0'] = { accused: 'ines', correct: true };
   s.mystery['12-1'] = { accused: 'mira', correct: true };
   s.mystery['13-0'] = { accused: 'vera', correct: true };
+  // Keeper's Instruments records, so the Gallery panel reads as played.
+  s.bestCombo = 5;
+  s.rewindsUsed = 3;
+  s.mirrorClears = 12;
   s.settings.onboarded = true;
   return s;
+}
+
+/** Stage one find through the real combo/rewind path (screenshot staging). */
+function stageFind(run, d) {
+  run.found.add(d.id);
+  run.foundOrder.push(d.id);
+  M.applyFind(run.score);
+  const cr = M.applyComboFind(run.combo);
+  M.applyComboBonus(run.score, cr.bonus);
+  M.earnRewind(run.rewind, cr.chain);
 }
 
 function stageShot() {
   if (SHOT === 'cover') {
     // Master Keeper tier in the Dusk Observatory (Hunt #1,141 of 1,152),
-    // mid-hunt: five slips filed as named sentences, five still hiding,
-    // the lantern fuse at 0:32 and shrinking, Twilight specimens in frame.
+    // mid-hunt on its Mirror Twin: five slips filed as named sentences,
+    // five still hiding, the lantern fuse at 0:32, COMBO x4 with the
+    // rewind token banked, chimes lit to the rewind rung, par grade A,
+    // and a hint spent so the compass reads a wind in the frame.
     save = stagedSave();
-    S.run = newRun('campaign', { scene: 15, tier: 5, runSeed: 'shot-cover' });
+    S.run = newRun('campaign', { scene: 15, tier: 5, runSeed: 'shot-cover', mirror: true });
     S.screen = 'play';
-    S.run.level.diffs.slice(0, 5).forEach((d) => { S.run.found.add(d.id); S.run.foundOrder.push(d.id); M.applyFind(S.run.score); });
+    const diffs = S.run.level.diffs;
+    stageFind(S.run, diffs[0]);
+    M.applyMiss(S.run.score); M.applyComboMiss(S.run.combo); S.run.events.push('M');
+    diffs.slice(1, 5).forEach((d) => stageFind(S.run, d));
     S.run.elapsed = 43;
     S.run.levelElapsed = 43;
+    S.run.lastFindAt = 43;
     S.run.fuse.left = 32;
+    S.run.hintTarget = M.pickHint(S.run.level, S.run.found);
+    S.run.hintStage = 1;
   } else if (SHOT === 'gallery') {
     save = stagedSave();
     S.screen = 'gallery';

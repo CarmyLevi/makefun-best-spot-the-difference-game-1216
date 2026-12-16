@@ -1,5 +1,6 @@
 // gallery.js — the gallery data: 16 glasshouses in four wings, each with
-// 72 seeded hunts across six tiers of rising difficulty and a specimen
+// 72 seeded hunts across six tiers of rising difficulty, a Mirror Twin
+// for every hunt (144 ways to play per glasshouse), and a specimen
 // roster of its own. The tier ladder is the difficulty ramp made visible:
 // more slips, smaller specimens, shorter fuses and subtler kinds the
 // higher the keeper climbs. Scale totals live in almanac.js.
@@ -21,6 +22,7 @@ export function galleryData(save = null) {
       accent: scene.accent,
       wing: wingForScene(i).name,
       hunts: HUNTS_PER_SCENE,
+      ways: HUNTS_PER_SCENE * 2, // hunts + their mirror twins
       rosterCount: roster.count,
       rosterKinds: roster.kinds,
       twilightKinds: roster.twilightKinds,
@@ -60,7 +62,7 @@ export function wingTotals() {
 
 export function galleryTotalsLine() {
   const t = galleryData().totals;
-  return `${t.scenes} glasshouses \u00B7 ${t.hunts.toLocaleString('en-US')} seeded hunts \u00B7 ${t.differences.toLocaleString('en-US')} differences \u00B7 ${t.slipKinds} named slips`;
+  return `${t.scenes} glasshouses \u00B7 ${t.hunts.toLocaleString('en-US')} seeded hunts + mirror twins \u00B7 ${t.differences.toLocaleString('en-US')} differences \u00B7 ${t.slipKinds} rated slips`;
 }
 
 /** Scenes grouped wing by wing, in gallery reading order (one row per wing). */
