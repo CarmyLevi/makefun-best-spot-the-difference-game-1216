@@ -4,7 +4,9 @@
 // partial verdict, 1,152 seeded hunts across 16 glasshouses, the Twilight
 // Wing's scenes/specimens/backdrops, hunt numbering, the Keeper's
 // Almanac, codex subtlety/frequency ratings, gallery/codex data, the
-// deducible verdict, Dusk Patrol, and save-v5 migration.
+// deducible verdict, Dusk Patrol, save-v6 migration, and the six
+// Keeper's Instruments (combo, chimes, rewind, mirror twins, par,
+// compass) with a mirror solvability sweep over every campaign hunt.
 // Run: node --test tests/game.test.mjs
 // Output is deterministic apart from durations; run it twice and diff.
 
@@ -715,7 +717,7 @@ test('case file: verdicts record, right calls stick, chapters solve at 4', () =>
   assert.equal(ms.chapters[1].solved, false);
 });
 
-test('save v2, v3 and v4 migrate to v5 with progress intact', () => {
+test('save v2, v3, v4 and v5 migrate to v6 with progress intact', () => {
   const v2 = {
     version: 2,
     stars: { '0-0': 3, '10-1': 2, '11-5': 3 },
@@ -727,8 +729,12 @@ test('save v2, v3 and v4 migrate to v5 with progress intact', () => {
     settings: { muted: true, onboarded: true },
   };
   const save = M.sanitizeSave(v2);
-  assert.equal(save.version, 5);
-  assert.equal(M.SAVE_VERSION, 5);
+  assert.equal(save.version, 6);
+  assert.equal(M.SAVE_VERSION, 6);
+  assert.equal(save.bestCombo, 0, 'instrument records start at zero');
+  assert.equal(save.rewindsUsed, 0);
+  assert.equal(save.mirrorClears, 0);
+  assert.equal(save.settings.chimes, true, 'chimes default on for old saves');
   assert.equal(M.needsMigration(v2), true);
   assert.equal(save.stars['0-0'], 3);
   assert.equal(save.stars['11-5'], 3);
@@ -739,7 +745,7 @@ test('save v2, v3 and v4 migrate to v5 with progress intact', () => {
   assert.deepEqual(save.mystery, {});
   assert.equal(save.fuseBest, 0);
   const v3 = M.sanitizeSave({ version: 3, mystery: { '0-0': { accused: 'vera', correct: true } }, patrolBest: 321, stars: { '1-1': 2 } });
-  assert.equal(v3.version, 5);
+  assert.equal(v3.version, 6);
   assert.deepEqual(v3.mystery, { '0-0': { accused: 'vera', correct: true } });
   assert.equal(v3.patrolBest, 321);
   assert.equal(v3.stars['1-1'], 2);
@@ -756,7 +762,7 @@ test('save v2, v3 and v4 migrate to v5 with progress intact', () => {
   };
   assert.equal(M.needsMigration(v4raw), true);
   const v4 = M.sanitizeSave(v4raw);
-  assert.equal(v4.version, 5);
+  assert.equal(v4.version, 6);
   assert.equal(v4.stars['11-5'], 3);
   assert.equal(v4.stars['15-5'], undefined, 'Twilight starts unplayed');
   assert.deepEqual(v4.mystery, { '11-5': { accused: 'otto', correct: true } });
@@ -770,6 +776,27 @@ test('save v2, v3 and v4 migrate to v5 with progress intact', () => {
   const junk = M.sanitizeSave({ mystery: { '1-1': { accused: 'nobody', correct: true } }, patrolBest: 99999999 });
   assert.deepEqual(junk.mystery, {});
   assert.equal(junk.patrolBest, 1000000);
+  // A v5 save keeps its Twilight stars and gains zeroed instrument records.
+  const v5raw = { version: 5, stars: { '15-5': 2, '0-0': 3 }, fuseBest: 432, settings: { muted: true, chimes: false } };
+  assert.equal(M.needsMigration(v5raw), true);
+  const v5 = M.sanitizeSave(v5raw);
+  assert.equal(v5.version, 6);
+  assert.equal(v5.stars['15-5'], 2);
+  assert.equal(v5.fuseBest, 432);
+  assert.equal(v5.settings.chimes, false, 'an explicit chime mute survives migration');
+  assert.equal(v5.bestCombo, 0);
+  const junkInst = M.sanitizeSave({ version: 6, bestCombo: 99999999, rewindsUsed: -3, mirrorClears: 'many' });
+  assert.equal(junkInst.bestCombo, 100000);
+  assert.equal(junkInst.rewindsUsed, 0);
+  assert.equal(junkInst.mirrorClears, 0);
+  const rec = M.defaultSave();
+  M.recordInstruments(rec, { bestChain: 4, rewindUsed: true, mirrorClear: true });
+  M.recordInstruments(rec, { bestChain: 2, rewindUsed: false, mirrorClear: false });
+  assert.equal(rec.bestCombo, 4);
+  assert.equal(rec.rewindsUsed, 1);
+  assert.equal(rec.mirrorClears, 1);
+  assert.match(M.instrumentRecordsLine(rec), /best combo x4/);
+  assert.match(M.instrumentRecordsLine(rec), /1 mirror twin cleared/);
 });
 
 test('module helpers: catalogue, fuse colour, journal slips, codex by suspect', () => {
@@ -779,7 +806,9 @@ test('module helpers: catalogue, fuse colour, journal slips, codex by suspect', 
   );
   assert.equal(M.CATALOGUE.wings, 4);
   assert.equal(M.CATALOGUE.specimenKinds, 36);
-  assert.match(M.CATALOGUE.line, /16 glasshouses \u00B7 1,152 seeded hunts \u00B7 20 named slips \u00B7 8 modes/);
+  assert.equal(M.CATALOGUE.ways, 2304);
+  assert.equal(M.CATALOGUE.instruments, 6);
+  assert.match(M.CATALOGUE.line, /16 glasshouses \u00B7 2,304 ways to play \u00B7 20 rated slips \u00B7 6 Keeper instruments/);
   assert.equal(M.fuseColor(0.9), '#7fb069');
   assert.equal(M.fuseColor(0.3), '#e8a020');
   assert.equal(M.fuseColor(0.1), '#d64545');
@@ -870,17 +899,20 @@ test('Twilight specimens: four new kinds, each with a painter and real mutations
 test("Keeper's Almanac: scale panel numbers are computed from the catalogue", () => {
   const a = M.almanacData();
   assert.deepEqual(
-    { g: a.glasshouses, w: a.wings, h: a.hunts, d: a.differences, s: a.slipKinds, sub: a.subtleKinds, sus: a.suspects, m: a.modes, sp: a.specimenKinds, stars: a.starsTotal },
-    { g: 16, w: 4, h: 1152, d: 7680, s: 20, sub: 10, sus: 5, m: 8, sp: 36, stars: 288 },
+    { g: a.glasshouses, w: a.wings, h: a.hunts, ways: a.ways, inst: a.instruments, d: a.differences, s: a.slipKinds, sub: a.subtleKinds, sus: a.suspects, m: a.modes, sp: a.specimenKinds, stars: a.starsTotal },
+    { g: 16, w: 4, h: 1152, ways: 2304, inst: 6, d: 7680, s: 20, sub: 10, sus: 5, m: 8, sp: 36, stars: 288 },
   );
   assert.equal(a.hunts, a.glasshouses * a.tiers * a.variantsPerCell);
+  assert.equal(a.ways, a.hunts * 2, 'every hunt plus its mirror twin');
   assert.equal(a.differences, a.glasshouses * a.variantsPerCell * M.TIERS.reduce((sum, t) => sum + t.diffs, 0));
   assert.match(a.equation, /16 glasshouses \u00D7 6 tiers \u00D7 12 seeded variants = 1,152 hunts/);
   const rows = M.almanacRows();
-  assert.equal(rows.length, 8);
+  assert.equal(rows.length, 10);
   assert.deepEqual(rows[0], ['Seeded hunts', '1,152']);
-  assert.deepEqual(rows[1], ['Differences hidden', '7,680']);
-  assert.match(M.almanacLine(), /1,152 hunts \u00B7 7,680 differences \u00B7 20 named slips \u00B7 5 suspects \u00B7 8 modes/);
+  assert.deepEqual(rows[1], ['Ways to play', '2,304']);
+  assert.deepEqual(rows[2], ['Differences hidden', '7,680']);
+  assert.deepEqual(rows[7], ['Keeper instruments', '6']);
+  assert.match(M.almanacLine(), /1,152 hunts \u00B7 2,304 ways to play \u00B7 7,680 differences \u00B7 20 named slips \u00B7 5 suspects \u00B7 8 modes \u00B7 6 instruments/);
   const wings = M.wingAlmanac();
   assert.equal(wings.length, 4);
   assert.equal(wings.reduce((sum, w) => sum + w.hunts, 0), 1152);
@@ -955,4 +987,198 @@ test('accuracy and result recording feed the album stats', () => {
   M.recordResult(save, 0, s, '0-0');
   assert.equal(save.stats[0].plays, 2);
   assert.deepEqual(save.album, ['0-0'], 'album keys dedupe');
+});
+
+test('combo meter: finds in a row climb x1-x5, a miss breaks the chain', () => {
+  const c = M.createCombo();
+  assert.equal(M.comboState(c).label, 'COMBO x1');
+  assert.deepEqual(M.comboState(c).segments, [false, false, false, false, false]);
+  const steps = [];
+  for (let i = 0; i < 7; i++) steps.push(M.applyComboFind(c));
+  assert.deepEqual(steps.map((s) => s.multiplier), [1, 2, 3, 4, 5, 5, 5], 'multiplier caps at x5');
+  assert.deepEqual(steps.map((s) => s.bonus), [0, 10, 20, 30, 40, 40, 40]);
+  assert.equal(steps[3].reachedFour, true, 'the fourth find reaches x4');
+  assert.equal(steps.filter((s) => s.reachedFour).length, 1);
+  assert.equal(c.best, 7);
+  assert.equal(c.bonusPts, 180);
+  assert.equal(M.comboState(c).label, 'COMBO x5');
+  assert.deepEqual(M.comboState(c).segments, [true, true, true, true, true]);
+  assert.equal(M.findsToRewind(c), 0);
+  M.applyComboMiss(c);
+  assert.equal(c.chain, 0);
+  assert.equal(c.best, 7, 'the best chain survives a miss');
+  assert.equal(M.findsToRewind(c), 4);
+  const segs = M.comboSegments(c);
+  assert.equal(segs.length, 5);
+  assert.equal(segs[3].isRewindStep, true);
+  assert.equal(M.multiplierFor(0), 1);
+  assert.equal(M.comboBonusFor(4), 30);
+  // Combo points join the itemised breakdown and the total still sums.
+  const s = M.createScore();
+  const c2 = M.createCombo();
+  for (let i = 0; i < 4; i++) { M.applyFind(s); M.applyComboBonus(s, M.applyComboFind(c2).bonus); }
+  const bd = M.breakdown(s);
+  assert.equal(bd.comboPts, 60);
+  assert.equal(bd.total, bd.findsPts + bd.streakBonus + bd.comboPts + bd.missPts + bd.hintPts + bd.verdictPts + bd.patrolPts + bd.fusePts);
+});
+
+test('chime ladder: pentatonic pitches climb with the combo, fourth rings rewind', () => {
+  assert.deepEqual(M.CHIME_RATIOS, [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3]);
+  const freqs = M.ladderFrequencies(262);
+  for (let i = 1; i < freqs.length; i++) assert.ok(freqs[i] > freqs[i - 1], 'the ladder only climbs');
+  assert.equal(M.pitchForCombo(1, 262).step, 1);
+  assert.equal(M.pitchForCombo(1, 262).freq, 262);
+  assert.equal(M.pitchForCombo(3, 262).freq, 262 * 5 / 4);
+  assert.equal(M.pitchForCombo(9, 262).step, 5, 'past x5 the ladder holds its top rung');
+  assert.equal(M.pitchForCombo(3).rewind, false);
+  assert.equal(M.pitchForCombo(4).rewind, true, 'the fourth find rings the rewind chime');
+  const plain = M.chimeSequence(2, 262);
+  assert.equal(plain.length, 2, 'note plus glass harmonic');
+  const rewind = M.chimeSequence(4, 262);
+  assert.equal(rewind.length, 5, 'the rewind sweep falls back down the ladder');
+  assert.ok(rewind[2].freq > rewind[3].freq && rewind[3].freq > rewind[4].freq);
+  assert.equal(M.rewindChimeNotes(262).length, 4);
+  const ladder = M.ladderState(4);
+  assert.deepEqual(ladder.map((r) => r.lit), [true, true, true, true, false]);
+  assert.equal(ladder[3].isRewindStep, true);
+  assert.deepEqual(M.ladderState(0).map((r) => r.lit), [false, false, false, false, false]);
+  assert.match(M.ladderLabel(4), /rewind chime/);
+});
+
+test('fuse rewind: combo x4 banks one token, spending pours back 15s once', () => {
+  const rw = M.createRewind();
+  const fuse = M.createFuse(75);
+  fuse.left = 32;
+  assert.equal(M.earnRewind(rw, 3), false);
+  assert.equal(M.canRewind(rw, fuse), false);
+  assert.equal(M.earnRewind(rw, 4), true, 'x4 banks the token');
+  assert.equal(M.earnRewind(rw, 5), false, 'one token per hunt');
+  assert.equal(M.rewindLabel(rw), 'REWIND x1');
+  assert.equal(M.canRewind(rw, fuse), true);
+  const spent = M.useRewind(rw, fuse);
+  assert.deepEqual(spent, { ok: true, added: 15 });
+  assert.equal(fuse.left, 47);
+  assert.equal(M.useRewind(rw, fuse).ok, false, 'spent once, never again this hunt');
+  assert.equal(M.earnRewind(rw, 5), false, 'no re-banking after the spend');
+  assert.equal(M.rewindLabel(rw), 'REWIND used');
+  assert.match(M.rewindHint(rw, fuse), /spent/);
+  // The pour caps at a full lantern and refuses a dead fuse.
+  const rw2 = M.createRewind(); M.earnRewind(rw2, 4);
+  const full = M.createFuse(60); full.left = 55;
+  assert.equal(M.useRewind(rw2, full).added, 5);
+  assert.equal(full.left, 60);
+  const rw3 = M.createRewind(); M.earnRewind(rw3, 4);
+  const dead = M.createFuse(60); dead.left = 0; dead.expired = true;
+  assert.equal(M.useRewind(rw3, dead).ok, false);
+  assert.equal(M.useRewind(M.createRewind(), null).ok, false, 'zen hunts have no fuse to rewind');
+});
+
+test('mirror twins: x maps to width-x and every campaign twin stays solvable', () => {
+  assert.equal(M.mirrorX(0), M.PANEL_W);
+  assert.equal(M.mirrorX(M.PANEL_W), 0);
+  assert.equal(M.mirrorX(280), 280, 'the centre line mirrors onto itself');
+  assert.equal(M.WAYS_TOTAL, 2304);
+  assert.match(M.waysLine(), /2,304 ways to play \(1,152 hunts \+ mirror twins\)/);
+  for (const lv of allCampaign) {
+    const twin = M.mirrorLevel(lv);
+    assert.equal(M.isMirrored(twin), true);
+    assert.equal(twin.diffs.length, lv.diffs.length);
+    // Every anchor and specimen sits at its mirrored coordinate.
+    twin.diffs.forEach((d, i) => {
+      d.anchors.forEach((a, j) => {
+        assert.equal(a.x, M.mirrorX(lv.diffs[i].anchors[j].x), `${lv.seed} anchor mirror`);
+        assert.equal(a.y, lv.diffs[i].anchors[j].y);
+      });
+      assert.equal(d.radius, lv.diffs[i].radius, 'royal radius unchanged');
+    });
+    twin.right.forEach((o, i) => {
+      assert.equal(o.x, M.mirrorX(lv.right[i].x));
+      assert.equal(o.flip, !lv.right[i].flip, 'flips toggle in the mirror');
+    });
+    assert.deepEqual(twin.left, lv.left, 'the original pane is untouched');
+    // The twin is the same fair hunt: solver, spacing, quadrants, edge.
+    assert.equal(M.solve(twin).length, lv.diffs.length, `${lv.seed} twin solvable`);
+    assert.equal(M.mirrorSolvable(lv), true);
+    const anchors = twin.diffs.flatMap((d) => d.anchors);
+    for (let i = 0; i < anchors.length; i++) {
+      for (let j = i + 1; j < anchors.length; j++) {
+        assert.ok(Math.hypot(anchors[i].x - anchors[j].x, anchors[i].y - anchors[j].y) >= M.MIN_DIFF_DIST - 1e-9, `${lv.seed} twin spacing`);
+      }
+    }
+    if (twin.diffs.length >= 4) assert.equal(new Set(anchors.map((a) => M.quadrantOf(a.x, a.y))).size, 4);
+    assert.ok(anchors.some((a) => M.edgeDist(a.x, a.y) <= M.EDGE_BAND));
+    // Clicking a mirrored anchor through the player's hit test finds it.
+    const d0 = twin.diffs[0];
+    assert.equal(M.hitTest(twin, d0.anchors[0].x, d0.anchors[0].y, new Set()), d0.id);
+    assert.equal(M.mirrorRoundTrips(lv), true, 'mirroring twice restores the pane');
+  }
+  assert.equal(M.huntLabelWithTwin('campaign', 15, 5, true), 'Hunt #1,141 of 1,152 \u00B7 Mirror Twin');
+  assert.equal(M.huntLabelWithTwin('campaign', 15, 5, false), 'Hunt #1,141 of 1,152');
+});
+
+test('par bar: nine seconds a slip, grades project the finish pace', () => {
+  assert.deepEqual(M.parTable().map((p) => p.parSec), [27, 36, 54, 72, 81, 90]);
+  assert.equal(M.parTable()[5].parLabel, '1:30');
+  assert.equal(M.parSecondsForTier(5), 90);
+  assert.equal(M.projectedSeconds({ elapsed: 43, found: 5, total: 10 }), 86);
+  assert.equal(M.projectedSeconds({ elapsed: 10, found: 0, total: 10 }), null);
+  assert.equal(M.gradeForProjection(70, 90), 'S');
+  assert.equal(M.gradeForProjection(86, 90), 'A');
+  assert.equal(M.gradeForProjection(100, 90), 'B');
+  assert.equal(M.gradeForProjection(150, 90), 'C');
+  assert.equal(M.gradeForProjection(null, 90), '\u2014');
+  const cover = M.parState({ level: M.campaignLevel(15, 5), elapsed: 43, found: 5, total: 10 });
+  assert.equal(cover.label, 'PAR 1:30 \u00B7 GRADE A pace');
+  assert.ok(cover.fraction > 0.47 && cover.fraction < 0.48);
+  assert.equal(M.paceDelta({ elapsed: 43, found: 5, total: 10, tier: 5 }), 4);
+  assert.equal(M.gradeColor('S'), '#f2c14e');
+  assert.match(M.parState({ tier: 0, elapsed: 0, found: 0, total: 3 }).label, /find one to set pace/);
+});
+
+test('hint compass: eight winds and rough distance, never at the last slip', () => {
+  assert.equal(M.directionFor(10, 0), 'E');
+  assert.equal(M.directionFor(10, -10), 'NE');
+  assert.equal(M.directionFor(0, -10), 'N');
+  assert.equal(M.directionFor(-10, -10), 'NW');
+  assert.equal(M.directionFor(-10, 0), 'W');
+  assert.equal(M.directionFor(-10, 10), 'SW');
+  assert.equal(M.directionFor(0, 10), 'S');
+  assert.equal(M.directionFor(10, 10), 'SE');
+  assert.equal(M.directionFor(0, 0), 'here');
+  assert.equal(M.distanceBand(50), 'near');
+  assert.equal(M.distanceBand(200), 'mid');
+  assert.equal(M.distanceBand(400), 'far');
+  const lv = M.campaignLevel(15, 5);
+  const reading = M.compassFor(lv, new Set());
+  assert.ok(reading && M.WINDS.includes(reading.wind));
+  assert.match(reading.label, /^(NE|NW|SE|SW|N|S|E|W) \u00B7 (near|mid|far)$/);
+  // The compass reads the NEAREST remaining slip from the standing point.
+  const from = { x: 100, y: 100 };
+  const near = M.compassFor(lv, new Set(), from);
+  const dists = lv.diffs.map((d) => Math.hypot(d.anchors[0].x - from.x, d.anchors[0].y - from.y));
+  assert.equal(near.distance, Math.min(...dists));
+  // One slip left: the compass falls silent, like every hint.
+  const foundAllButOne = new Set(lv.diffs.slice(1).map((d) => d.id));
+  assert.equal(M.compassFor(lv, foundAllButOne), null);
+  assert.equal(M.compassLabel(lv, foundAllButOne), '\u2014');
+  const fromFind = M.compassFromLastFind(lv, [lv.diffs[0].id]);
+  assert.ok(fromFind && fromFind.diffId !== lv.diffs[0].id);
+  assert.ok(Math.abs(M.compassAngle({ wind: 'E' })) < 1e-9);
+  assert.ok(Math.abs(M.compassAngle({ wind: 'S' }) - Math.PI / 2) < 1e-9);
+});
+
+test("keeper's instruments: six named tools, each with its own module", () => {
+  assert.equal(M.INSTRUMENTS.length, 6);
+  assert.deepEqual(M.INSTRUMENTS.map((i) => i.name), ['Combo Meter', 'Chime Ladder', 'Fuse Rewind', 'Mirror Twin', 'Par Bar', 'Hint Compass']);
+  assert.deepEqual(M.INSTRUMENTS.map((i) => i.module), ['comboMeter.js', 'chimeLadder.js', 'fuseRewind.js', 'mirrorPane.js', 'parBar.js', 'hintCompass.js']);
+  assert.ok(M.INSTRUMENTS.every((i) => i.blurb.length >= 20));
+  assert.equal(M.instrumentById('mirror').name, 'Mirror Twin');
+  assert.equal(M.instrumentById('nope'), null);
+  assert.match(M.instrumentsLine(), /6 Keeper instruments: Combo Meter/);
+  const save = M.defaultSave();
+  M.recordInstruments(save, { bestChain: 5, rewindUsed: true, mirrorClear: true });
+  const rows = M.instrumentsForGallery(save);
+  assert.equal(rows.find((r) => r.id === 'combo').record, 'best x5');
+  assert.equal(rows.find((r) => r.id === 'mirror').record, '1 cleared');
+  assert.equal(rows.find((r) => r.id === 'par').record, null);
 });
