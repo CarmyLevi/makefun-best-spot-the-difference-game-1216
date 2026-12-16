@@ -1,7 +1,10 @@
 // Lumen Botanica — canvas rendering. Every specimen is drawn from canvas
 // primitives (no image assets), so each difference the model registers is
 // exactly what the player sees. Living specimens take their phase from
-// model.livingPhase, identical in both panels.
+// model.livingPhase, identical in both panels. v2 paints the two new
+// mutations — ROTATE turns the whole specimen on its stem, PATTERN repaints
+// its surface plain/hatched/spotted — and the two new backdrops: the
+// lantern-lit Night Herbarium and the honeycombed Pollinator Vault.
 
 import { KINDS, PANEL_W, PANEL_H, livingPhase, quadrantOf } from './model.js';
 
@@ -522,11 +525,96 @@ function drawBackdrop(ctx, scene, tMs, reduced) {
       archFrame(ctx, scene, 1);
       break;
     }
+    case 'night': {
+      // Night Herbarium: deep stacks read by lantern light. The panes stay
+      // readable — lantern pools lift every shelf row.
+      for (let i = 0; i < 30; i++) {
+        const x = (i * 83) % PANEL_W, y = (i * 47) % 150;
+        circle(ctx, x, y, i % 4 ? 1.2 : 2, 'rgba(255,255,255,0.75)');
+      }
+      circle(ctx, 76, 62, 22, '#f4f0e6');
+      circle(ctx, 86, 56, 19, scene.sky[0]);
+      for (let r = 0; r < 4; r++) {
+        const y = 96 + r * 82;
+        ctx.fillStyle = 'rgba(16,22,40,0.55)'; ctx.fillRect(14, y, PANEL_W - 28, 7);
+        ctx.fillStyle = 'rgba(242,193,78,0.25)'; ctx.fillRect(14, y, PANEL_W - 28, 2);
+      }
+      for (const [lx, ly] of [[120, 150], [300, 240], [452, 140], [210, 330], [410, 320]]) {
+        const g = ctx.createRadialGradient(lx, ly, 4, lx, ly, 120);
+        g.addColorStop(0, 'rgba(247,224,139,0.5)'); g.addColorStop(1, 'rgba(247,224,139,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly, 120, 0, Math.PI * 2); ctx.fill();
+        circle(ctx, lx, ly, 5, '#f7e08b');
+      }
+      break;
+    }
+    case 'pollinator': {
+      // Pollinator Vault: honeycomb glass over the seed shelves.
+      archFrame(ctx, scene, 1);
+      ctx.strokeStyle = 'rgba(201,144,32,0.4)'; ctx.lineWidth = 2;
+      for (let row = 0; row < 4; row++) {
+        for (let col = 0; col < 8; col++) {
+          const cx = 44 + col * 68 + (row % 2 ? 34 : 0), cy = 52 + row * 56, r = 30;
+          ctx.beginPath();
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2 + Math.PI / 6;
+            const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+            if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath(); ctx.stroke();
+          if ((row * 8 + col) % 5 === 0) { ctx.fillStyle = 'rgba(242,193,78,0.22)'; ctx.fill(); }
+        }
+      }
+      for (let r = 0; r < 3; r++) {
+        const y = 250 + r * 62;
+        ctx.fillStyle = 'rgba(120,85,55,0.5)'; ctx.fillRect(14, y, PANEL_W - 28, 7);
+      }
+      break;
+    }
     default: archFrame(ctx, scene);
   }
 }
 
 // ------------------------------------------------------------------ panel
+
+function drawPattern(ctx, o) {
+  // The PATTERN surface: plain (nothing), hatched (diagonal strokes) or
+  // spotted (a dot grid), clipped to the specimen's body disc so it reads
+  // as paint on the specimen, never as weather.
+  if (!o.pattern) return;
+  const r = o.s * 0.4;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(0, -o.s * 0.04, r, 0, Math.PI * 2); ctx.clip();
+  if (o.pattern === 1) {
+    ctx.strokeStyle = 'rgba(24,36,28,0.42)'; ctx.lineWidth = 2.6;
+    for (let x = -r * 1.4; x < r * 1.4; x += 7) {
+      ctx.beginPath(); ctx.moveTo(x, -r); ctx.lineTo(x + r * 0.7, r); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255,252,240,0.35)'; ctx.lineWidth = 1.2;
+    for (let x = -r * 1.4 + 3; x < r * 1.4; x += 7) {
+      ctx.beginPath(); ctx.moveTo(x, -r); ctx.lineTo(x + r * 0.7, r); ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = 'rgba(24,36,28,0.45)';
+    for (let gy = -2; gy <= 2; gy++) {
+      for (let gx = -2; gx <= 2; gx++) {
+        ctx.beginPath();
+        ctx.arc(gx * r * 0.38 + (gy % 2 ? r * 0.18 : 0), -o.s * 0.04 + gy * r * 0.38, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.fillStyle = 'rgba(255,252,240,0.5)';
+    for (let gy = -2; gy <= 2; gy++) {
+      for (let gx = -2; gx <= 2; gx++) {
+        ctx.beginPath();
+        ctx.arc(gx * r * 0.38 + (gy % 2 ? r * 0.18 : 0) - 1, -o.s * 0.04 + gy * r * 0.38 - 1, 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(0, -o.s * 0.04, r, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(24,36,28,0.28)'; ctx.lineWidth = 1.4; ctx.stroke();
+}
 
 function drawObject(ctx, o, tMs, opts) {
   const ph = opts.livingOn ? livingPhase(o.kind, o.seed, tMs, opts.reducedMotion) : { dx: 0, dy: 0, rot: 0, wing: 0 };
@@ -535,10 +623,12 @@ function drawObject(ctx, o, tMs, opts) {
   }
   ctx.save();
   ctx.translate(o.x + ph.dx, o.y + ph.dy);
-  ctx.rotate(ph.rot);
+  // ROTATE: the model's quarter/half turn, on top of the living sway.
+  ctx.rotate(ph.rot + (o.rot || 0));
   if (o.flip) ctx.scale(-1, 1);
   const paint = PAINTERS[o.kind];
   if (paint) paint(ctx, o, KINDS[o.kind].colors[o.c], ph);
+  drawPattern(ctx, o);
   ctx.restore();
 }
 

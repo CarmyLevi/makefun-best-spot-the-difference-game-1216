@@ -1,17 +1,22 @@
 // Lumen Botanica — The Glasshouse Twins: UI, input, audio, screens.
 // All rules live in model.js; this file only presents them and stages the
 // deterministic ?shot= renders used for the entry screenshots.
+// v2 presents The Swapped Specimens: an Evidence Ledger strip under the
+// panes (every find files a tagged clue), a Verdict screen after each
+// campaign level (accuse one of five curators), chapter stories on the
+// campaign map, and Dusk Patrol — night pairs under a shrinking lantern.
 
 import * as M from './model.js';
 import { drawPanel } from './render.js';
 
 const W = 1280, H = 800;
 const PANEL_RECT = [
-  { x: 18, y: 124, w: 596, h: 447 },
-  { x: 666, y: 124, w: 596, h: 447 },
+  { x: 18, y: 108, w: 596, h: 447 },
+  { x: 666, y: 108, w: 596, h: 447 },
 ];
-const TITLE_LINE = '10 scenes \u00B7 60 levels \u00B7 9 diff types \u00B7 6 modes \u00B7 Living specimens \u00B7 Specimen Journal';
-const SAVE_KEY = 'lumen-botanica-save-v2';
+const TITLE_LINE = '12 scenes \u00B7 72 levels \u00B7 11 diff types \u00B7 7 modes \u00B7 Mystery verdict \u00B7 Evidence ledger';
+const SAVE_KEY = 'lumen-botanica-save-v3';
+const SAVE_KEY_V2 = 'lumen-botanica-save-v2';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -25,7 +30,9 @@ const SHOT = params.get('shot');
 
 function loadSave() {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    // v3 first; a v2 save migrates through sanitizeSave with every star,
+    // streak and setting intact (the case file simply starts empty).
+    const raw = localStorage.getItem(SAVE_KEY) ?? localStorage.getItem(SAVE_KEY_V2);
     return M.sanitizeSave(raw ? JSON.parse(raw) : null);
   } catch { return M.defaultSave(); }
 }
@@ -113,6 +120,9 @@ function newRun(mode, opts = {}) {
     runSeed: opts.runSeed ?? `run-${Math.floor(Math.random() * 1e9)}`,
     level: null,
     found: new Set(),
+    foundOrder: [],
+    levelElapsed: 0,
+    verdict: null,
     score: M.createScore(),
     events: [],
     hintStage: 0,
@@ -146,9 +156,13 @@ function loadLevel(run) {
     case 'daily': run.level = M.dailyLevel(M.dateStrUTC(new Date())); break;
     case 'blitz': run.level = M.blitzLevel(run.runSeed, n); if (n === 0) run.timeLeft = M.BLITZ_TIME; break;
     case 'endless': run.level = M.endlessLevel(run.runSeed, n); run.timeLeft = M.endlessSpec(n).time; break;
+    case 'patrol': run.level = M.patrolLevel(run.runSeed, n); run.timeLeft = M.patrolSpec(n).time; break;
   }
   run.scene = run.level.sceneIdx;
   run.found = new Set();
+  run.foundOrder = [];
+  run.levelElapsed = 0;
+  run.verdict = null;
   run.hintStage = 0; run.hintTarget = null;
   run.missesSinceFind = 0;
   run.lastFindAt = run.elapsed;
@@ -172,13 +186,15 @@ function remaining(run) { return run.level.diffs.length - run.found.size; }
 
 function doFind(run, diffId) {
   run.found.add(diffId);
+  run.foundOrder.push(diffId);
   M.applyFind(run.score);
   run.events.push('F');
   run.missesSinceFind = 0;
   run.lastFindAt = run.elapsed;
   run.hintStage = 0; run.hintTarget = null;
   chimeFind(run.score.streak, M.SCENES[run.scene].root);
-  say(`Found ${run.found.size} of ${run.level.diffs.length}${run.score.streak >= 3 ? ` — streak x${run.score.streak}` : ''}`, 1400);
+  const entry = M.ledgerEntries(run.level, run.foundOrder).at(-1);
+  say(`Evidence ${entry.n}: ${entry.label} — ${entry.suspectName}\u2019s hand`, 1600);
   if (remaining(run) === 0) completeLevel(run);
 }
 
@@ -223,8 +239,21 @@ function useHint(run) {
 
 function completeLevel(run) {
   fanfare(M.SCENES[run.scene].root);
+  if (run.mode === 'campaign') {
+    // The case first: stars are banked, then the keeper accuses. The
+    // verdict points join the breakdown on the results screen.
+    const key = `${run.scene}-${run.tier}`;
+    const stars = M.starsFor(run.score);
+    save.stars[key] = Math.max(save.stars[key] || 0, stars);
+    M.recordResult(save, run.scene, run.score, key);
+    persist();
+    run.pendingStars = stars;
+    S.screen = 'verdict';
+    announce('All differences found. Deliver your verdict: who swapped the specimens?');
+    return;
+  }
   const bd = M.breakdown(run.score);
-  if (run.mode === 'campaign' || run.mode === 'mastery') {
+  if (run.mode === 'mastery') {
     const key = `${run.scene}-${run.tier}`;
     const stars = M.starsFor(run.score);
     save.stars[key] = Math.max(save.stars[key] || 0, stars);
@@ -232,6 +261,12 @@ function completeLevel(run) {
     persist();
     run.result = { stars, bd };
     S.screen = 'results';
+  } else if (run.mode === 'patrol') {
+    const bonus = M.patrolBonusFor({ timeLeft: run.timeLeft ?? 0, finds: run.level.diffs.length });
+    M.applyPatrolBonus(run.score, bonus);
+    run.levelIndex++;
+    say(`Pair cleared — patrol bonus +${bonus}. Fresh night twins`, 1800);
+    loadLevel(run);
   } else if (run.mode === 'daily') {
     const today = M.dateStrUTC(new Date());
     save.dailyDone[today] = true;
@@ -253,10 +288,26 @@ function completeLevel(run) {
   announce('Level complete.');
 }
 
+function accuse(run, suspectId) {
+  const verdict = M.verdictFor(run.level, suspectId);
+  run.verdict = verdict;
+  M.applyVerdict(run.score, verdict.correct);
+  M.recordVerdict(save, run.scene, run.tier, verdict);
+  persist();
+  if (verdict.correct) fanfare(M.SCENES[run.scene].root); else thudMiss();
+  run.result = { stars: run.pendingStars, bd: M.breakdown(run.score), verdict };
+  S.screen = 'results';
+  announce(verdict.correct ? 'Verdict correct. Case evidence filed.' : 'Verdict wrong. The ledger pointed elsewhere.');
+}
+
 function timeOut(run) {
   run.finished = true;
   stopAmbience();
   const bd = M.breakdown(run.score);
+  if (run.mode === 'patrol') {
+    save.patrolBest = Math.max(save.patrolBest || 0, bd.total);
+    persist();
+  }
   run.result = { bd, timedOut: true, pairs: run.levelIndex };
   if (run.mode === 'blitz') {
     const qualifies = save.blitzBoard.length < 10 || bd.total > save.blitzBoard[save.blitzBoard.length - 1].score;
@@ -314,25 +365,26 @@ function drawHeader(big) {
 function drawMenu() {
   drawBackground();
   drawHeader(true);
-  text('Each dawn the twin panes of the glasshouse shift: a bud blooms early, a butterfly changes flowers, a label trades places. Spot every difference.', W / 2, 108, 16.5, 'rgba(247,242,226,0.85)', 'center');
+  text('Someone is swapping specimens between the twin panes. Spot every shift, file the evidence, and accuse the curator whose hand it bears.', W / 2, 108, 16.5, 'rgba(247,242,226,0.85)', 'center');
   const modes = [
-    ['Campaign', '60 levels \u00B7 stars', () => { S.screen = 'campaign'; S.mapMode = 'campaign'; }],
+    ['Campaign: The Case', '72 levels \u00B7 verdicts', () => { S.screen = 'campaign'; S.mapMode = 'campaign'; }],
     ['Timed Blitz', '120s \u00B7 leaderboard', () => startRun('blitz')],
-    ['Zen', 'no timer \u00B7 no penalties', () => startRun('zen', { scene: Math.floor(Math.random() * 10), tier: 2 })],
+    ['Dusk Patrol', 'night pairs \u00B7 lantern', () => startRun('patrol')],
+    ['Zen', 'no timer \u00B7 no penalties', () => startRun('zen', { scene: Math.floor(Math.random() * M.SCENES.length), tier: 2 })],
     ['Daily', 'same pair for everyone', () => { S.screen = 'daily'; }],
     ['Endless', 'fresh pairs, rising heat', () => startRun('endless')],
     ['Mastery', 'same scenes, new shifts', () => { S.screen = 'campaign'; S.mapMode = 'mastery'; }],
   ];
   modes.forEach(([label, sub, action], i) => {
-    const x = 140 + (i % 3) * 340, y = 150 + Math.floor(i / 3) * 120;
-    button(x, y, 300, 96, label, action, { primary: i === 0, sub, size: 24 });
+    const x = 140 + (i % 3) * 340, y = 140 + Math.floor(i / 3) * 104;
+    button(x, y, 300, 88, label, action, { primary: i === 0, sub, size: 22 });
   });
-  button(140, 420, 300, 64, 'Campaign Map & Journal', () => { S.screen = 'campaign'; S.mapMode = 'campaign'; }, { size: 18 });
-  button(480, 420, 300, 64, 'Daily & Streak', () => { S.screen = 'daily'; }, { size: 18 });
-  button(820, 420, 300, 64, 'How to Play', () => { S.onboardingStep = 0; }, { size: 18 });
+  button(140, 470, 300, 56, 'Campaign Map & Journal', () => { S.screen = 'campaign'; S.mapMode = 'campaign'; }, { size: 17 });
+  button(480, 470, 300, 56, 'Daily & Streak', () => { S.screen = 'daily'; }, { size: 17 });
+  button(820, 470, 300, 56, 'How to Play', () => { S.onboardingStep = 0; }, { size: 17 });
 
   // Settings row.
-  text('Keeper settings', 140, 530, 17, '#e8b04b', 'left', 'sans-serif', 'bold');
+  text('Keeper settings', 140, 562, 17, '#e8b04b', 'left', 'sans-serif', 'bold');
   const toggles = [
     ['Sound', !settings().muted, () => { settings().muted = !settings().muted; if (settings().muted) stopAmbience(); persist(); }],
     ['Living specimens', settings().livingOn, () => { settings().livingOn = !settings().livingOn; persist(); }],
@@ -342,12 +394,13 @@ function drawMenu() {
   ];
   toggles.forEach(([label, on, action], i) => {
     const x = 140 + i * 208;
-    button(x, 552, 192, 52, `${on ? '\u2713' : '\u2014'} ${label}`, action, { size: 14.5 });
+    button(x, 584, 192, 52, `${on ? '\u2713' : '\u2014'} ${label}`, action, { size: 14.5 });
   });
   const js = M.journalState(save);
-  text(`Specimen Journal: ${js.entries.filter((e) => e.unlocked).length}/10 entries \u00B7 Tools: ${js.tools.hintSlot ? '+1 hint slot' : 'hint slot locked'} \u00B7 ${js.tools.wideMagnifier ? 'wide magnifier' : 'magnifier locked'} \u00B7 ${js.tools.compass ? 'quadrant compass' : 'compass locked'}`, W / 2, 648, 15, 'rgba(247,242,226,0.8)', 'center');
-  text('Fair by construction: exact diff counts, no overlaps, royal hit radius, hints never point at the last one.', W / 2, 682, 14, 'rgba(247,242,226,0.55)', 'center');
-  if (S.message && now() < S.messageUntil) text(S.message, W / 2, 730, 17, '#f7e08b', 'center', 'sans-serif', 'bold');
+  const ms = M.mysteryState(save);
+  text(`The Swapped Specimens: ${ms.closed}/${ms.total} verdicts right \u00B7 Journal ${js.entries.filter((e) => e.unlocked).length}/12 \u00B7 Tools: ${js.tools.hintSlot ? '+1 hint slot' : 'hint slot locked'} \u00B7 ${js.tools.wideMagnifier ? 'wide magnifier' : 'magnifier locked'} \u00B7 ${js.tools.compass ? 'quadrant compass' : 'compass locked'}`, W / 2, 676, 15, 'rgba(247,242,226,0.8)', 'center');
+  text('Fair by construction: exact diff counts, no overlaps, royal hit radius, hints never point at the last one, every verdict deducible from the ledger.', W / 2, 706, 14, 'rgba(247,242,226,0.55)', 'center');
+  if (S.message && now() < S.messageUntil) text(S.message, W / 2, 742, 17, '#f7e08b', 'center', 'sans-serif', 'bold');
 }
 
 function drawGlasshouse(x, y, w, h, stage) {
@@ -400,14 +453,17 @@ function drawCampaign() {
   drawBackground();
   drawHeader(false);
   const mastery = S.mapMode === 'mastery';
-  text(mastery ? 'Mastery — same scenes, fresh shifts' : 'Campaign — 10 scenes \u00D7 6 tiers', 24, 96, 20, '#f7f2e2', 'left', 'sans-serif', 'bold');
+  text(mastery ? 'Mastery — same scenes, fresh shifts' : 'The Swapped Specimens — 12 chapters \u00D7 6 tiers', 24, 96, 20, '#f7f2e2', 'left', 'sans-serif', 'bold');
   button(W - 180, 78, 156, 44, 'Menu', () => { S.screen = 'menu'; }, { size: 16 });
 
-  // Map: one column per scene, tiers bottom-up like a growing plant.
-  const gx = 24, gy = 128, cw = 86, ch = 52;
+  // Map: one column per chapter, tiers bottom-up like a growing plant.
+  const gx = 24, gy = 128, cw = 88, ch = 52;
+  const ms = M.mysteryState(save);
   M.SCENES.forEach((scene, s) => {
-    text(scene.name.split(' ')[0], gx + s * (cw + 6) + cw / 2, gy + 6 * ch + 16, 12, 'rgba(247,242,226,0.75)', 'center');
-    text(scene.name.split(' ').slice(1).join(' ') || '', gx + s * (cw + 6) + cw / 2, gy + 6 * ch + 32, 12, 'rgba(247,242,226,0.75)', 'center');
+    const chap = ms.chapters[s];
+    text(`Ch.${s + 1} ${scene.name.split(' ')[0]}`, gx + s * (cw + 6) + cw / 2, gy + 6 * ch + 16, 11.5, 'rgba(247,242,226,0.85)', 'center', 'sans-serif', 'bold');
+    text(scene.name.split(' ').slice(1).join(' ') || '', gx + s * (cw + 6) + cw / 2, gy + 6 * ch + 31, 11, 'rgba(247,242,226,0.7)', 'center');
+    text(chap.solved ? '\u2713 case closed' : `${chap.right}/6 verdicts`, gx + s * (cw + 6) + cw / 2, gy + 6 * ch + 46, 10.5, chap.solved ? '#7fb069' : '#e8b04b', 'center');
     for (let t = 0; t < 6; t++) {
       const x = gx + s * (cw + 6), y = gy + (5 - t) * ch;
       const stars = save.stars[`${s}-${t}`] || 0;
@@ -416,7 +472,8 @@ function drawCampaign() {
       ctx.fillStyle = locked ? 'rgba(247,242,226,0.05)' : stars ? 'rgba(201,162,39,0.3)' : 'rgba(247,242,226,0.13)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(247,242,226,0.35)'; ctx.lineWidth = 1.2; ctx.stroke();
-      text(locked ? '\u{1F512}' : `T${t + 1} \u00B7 ${M.TIERS[t].diffs}`, x + cw / 2, y + 16, 13, locked ? 'rgba(247,242,226,0.4)' : '#f7f2e2', 'center', 'sans-serif', 'bold');
+      const filed = save.mystery[`${s}-${t}`];
+      text(locked ? '\u{1F512}' : `T${t + 1} \u00B7 ${M.TIERS[t].diffs}${filed ? (filed.correct ? ' \u2713' : ' \u2717') : ''}`, x + cw / 2, y + 16, 12.5, locked ? 'rgba(247,242,226,0.4)' : filed ? (filed.correct ? '#7fb069' : '#e88') : '#f7f2e2', 'center', 'sans-serif', 'bold');
       text(stars ? '\u2605'.repeat(stars) + '\u2606'.repeat(3 - stars) : locked ? '' : 'play', x + cw / 2, y + 34, 13, '#f2c14e', 'center');
       if (!locked) S.regions.push({ x, y, w: cw, h: ch - 6, action: () => startRun(mastery ? 'mastery' : 'campaign', { scene: s, tier: t }) });
     }
@@ -424,41 +481,43 @@ function drawCampaign() {
 
   // Meta strip: glasshouse restoration, tools, journal cards.
   const js = M.journalState(save);
-  drawGlasshouse(24, 512, 330, 250, js.restorationStage);
-  text('Permanent tools', 386, 530, 16, '#e8b04b', 'left', 'sans-serif', 'bold');
+  drawGlasshouse(24, 528, 330, 234, js.restorationStage);
+  text('Permanent tools', 386, 546, 16, '#e8b04b', 'left', 'sans-serif', 'bold');
   const tools = [
     ['+1 hint slot', js.tools.hintSlot, '30 stars'],
     ['Wide magnifier', js.tools.wideMagnifier, '60 stars'],
     ['Quadrant compass', js.tools.compass, '90 stars'],
   ];
   tools.forEach(([label, on, need], i) => {
-    const y = 552 + i * 44;
+    const y = 566 + i * 44;
     rr(386, y, 250, 36, 8);
     ctx.fillStyle = on ? 'rgba(201,162,39,0.3)' : 'rgba(247,242,226,0.07)'; ctx.fill();
     ctx.strokeStyle = 'rgba(247,242,226,0.3)'; ctx.stroke();
     text(`${on ? '\u2713' : '\u{1F512}'} ${label}`, 398, y + 18, 14.5, '#f7f2e2', 'left', 'sans-serif', 'bold');
     text(on ? 'active' : need, 624, y + 18, 12.5, 'rgba(247,242,226,0.6)', 'right');
   });
-  text(`\u2605 ${js.total} / 180 stars`, 386, 700, 15, '#cfe8c9', 'left', 'sans-serif', 'bold');
-  text('3\u2605 = at most 1 miss, no hints', 386, 726, 12.5, 'rgba(247,242,226,0.6)', 'left');
+  text(`\u2605 ${js.total} / 216 stars \u00B7 verdicts ${ms.closed}/${ms.total} right`, 386, 714, 15, '#cfe8c9', 'left', 'sans-serif', 'bold');
+  text('3\u2605 = at most 1 miss, no hints \u00B7 verdict +300 / \u2212100', 386, 738, 12.5, 'rgba(247,242,226,0.6)', 'left');
 
-  text('Specimen Journal — 6 stars in a scene unlocks its entry', 680, 530, 16, '#e8b04b', 'left', 'sans-serif', 'bold');
+  text('Specimen Journal — 6 stars in a scene unlocks its entry', 680, 546, 16, '#e8b04b', 'left', 'sans-serif', 'bold');
   js.entries.forEach((e, i) => {
-    const x = 680 + (i % 5) * 116, y = 548 + Math.floor(i / 5) * 92;
-    rr(x, y, 106, 82, 8);
+    const x = 680 + (i % 6) * 97, y = 562 + Math.floor(i / 6) * 88;
+    rr(x, y, 89, 78, 8);
     ctx.fillStyle = e.unlocked ? 'rgba(247,242,226,0.14)' : 'rgba(247,242,226,0.05)'; ctx.fill();
     ctx.strokeStyle = e.unlocked ? '#c9a227' : 'rgba(247,242,226,0.25)'; ctx.lineWidth = 1.4; ctx.stroke();
-    text(e.unlocked ? '\u{1F33F}' : '\u{1F512}', x + 53, y + 24, 20, '#f7f2e2', 'center');
-    text(e.name.split(' ')[0], x + 53, y + 50, 12, '#f7f2e2', 'center', 'sans-serif', 'bold');
-    text(e.unlocked ? e.latin.split(' ')[0] : `${e.stars}/6 \u2605`, x + 53, y + 66, 11, 'rgba(247,242,226,0.65)', 'center');
-    S.regions.push({ x, y, w: 106, h: 82, action: () => { S.journalDetail = e; } });
+    text(e.unlocked ? '\u{1F33F}' : '\u{1F512}', x + 44, y + 22, 18, '#f7f2e2', 'center');
+    text(e.name.split(' ')[0], x + 44, y + 46, 11, '#f7f2e2', 'center', 'sans-serif', 'bold');
+    text(e.unlocked ? e.latin.split(' ')[0] : `${e.stars}/6 \u2605`, x + 44, y + 62, 10.5, 'rgba(247,242,226,0.65)', 'center');
+    S.regions.push({ x, y, w: 89, h: 78, action: () => { S.journalDetail = e; } });
   });
   if (S.journalDetail) {
     const e = S.journalDetail;
     rr(680, 742, 576, 44, 8);
     ctx.fillStyle = 'rgba(12,39,24,0.92)'; ctx.fill();
     ctx.strokeStyle = '#c9a227'; ctx.stroke();
-    text(e.unlocked ? `${e.latin} — ${e.fact}` : `${e.name}: earn 6 stars here to press this specimen into the journal.`, 968, 764, 13.5, '#f7f2e2', 'center');
+    const chap = M.chapterFor(e.scene);
+    text(e.unlocked ? `${e.latin} — ${e.fact}` : `${e.name}: earn 6 stars here to press this specimen into the journal.`, 968, 758, 12.5, '#f7f2e2', 'center');
+    text(`Ch.${chap.n} ${chap.title}`, 968, 776, 11.5, '#e8b04b', 'center', 'sans-serif', 'bold');
   }
 }
 
@@ -516,20 +575,21 @@ function drawDaily() {
   text('Accuracy by scene', 920, 300, 17, '#e8b04b', 'left', 'sans-serif', 'bold');
   M.SCENES.forEach((scene, i) => {
     const acc = M.accuracyOf(save, i);
-    const y = 330 + i * 30;
-    text(scene.name, 920, y, 13.5, 'rgba(247,242,226,0.85)', 'left');
-    rr(1086, y - 7, 104, 12, 6);
+    const y = 326 + i * 26;
+    text(scene.name, 920, y, 12.5, 'rgba(247,242,226,0.85)', 'left');
+    rr(1086, y - 6, 104, 11, 6);
     ctx.fillStyle = 'rgba(247,242,226,0.1)'; ctx.fill();
-    if (acc !== null) { rr(1086, y - 7, 104 * acc, 12, 6); ctx.fillStyle = '#7fb069'; ctx.fill(); }
-    text(acc === null ? '—' : `${Math.round(acc * 100)}%`, 1252, y, 12.5, '#cfe8c9', 'right');
+    if (acc !== null) { rr(1086, y - 6, 104 * acc, 11, 6); ctx.fillStyle = '#7fb069'; ctx.fill(); }
+    text(acc === null ? '—' : `${Math.round(acc * 100)}%`, 1252, y, 12, '#cfe8c9', 'right');
   });
 
   // Keeper's ledger strip: the meta numbers behind the streak.
   const js = M.journalState(save);
+  const msDaily = M.mysteryState(save);
   const cards = [
     [`\u2605 ${js.total}`, 'stars earned'],
-    [`${js.entries.filter((e) => e.unlocked).length}/10`, 'journal entries'],
-    [`${save.album.length}`, 'album pairs kept'],
+    [`${js.entries.filter((e) => e.unlocked).length}/12`, 'journal entries'],
+    [`${msDaily.closed}/${msDaily.total}`, 'verdicts right'],
     [`${js.restorationStage}/6`, 'glasshouse restored'],
   ];
   cards.forEach(([big, small], i) => {
@@ -576,7 +636,10 @@ function drawPlay(t) {
   // Header: title, scene, big remaining counter, score.
   text('Lumen Botanica', 24, 30, 27, '#f7f2e2', 'left', 'Georgia, serif', 'bold');
   text(TITLE_LINE, 24, 58, 12, '#cfe8c9', 'left', 'sans-serif', 'bold');
-  text(`${scene.name} \u00B7 ${run.mode === 'campaign' || run.mode === 'mastery' ? `${M.TIERS[run.tier].name} tier` : run.mode}`, 24, 86, 15, '#e8b04b', 'left');
+  const chap = M.chapterFor(run.scene);
+  text(run.mode === 'campaign'
+    ? `Ch.${chap.n} ${chap.title} \u00B7 ${scene.name} \u00B7 ${M.TIERS[run.tier].name} tier`
+    : `${scene.name} \u00B7 ${run.mode === 'mastery' ? `${M.TIERS[run.tier].name} tier` : run.mode === 'patrol' ? `Dusk Patrol pair ${run.levelIndex + 1}` : run.mode}`, 24, 86, 15, '#e8b04b', 'left');
   // Big counter, readable at thumbnail size.
   rr(W / 2 - 40, 14, 240, 86, 14);
   ctx.fillStyle = 'rgba(201,162,39,0.22)'; ctx.fill();
@@ -615,6 +678,43 @@ function drawPlay(t) {
     text(label, r.x + 74, r.y + 24, 13, '#f7f2e2', 'center', 'sans-serif', 'bold');
   });
 
+  // Dusk Patrol: darkness pools outside the lantern. The lantern follows
+  // the pointer (or the keyboard finder), shrinks as the pair clock runs,
+  // and never closes below the fair minimum. Hints re-glow through it.
+  if (run.mode === 'patrol') {
+    const radius = M.patrolRadius(run.levelElapsed, M.PATROL_TIME);
+    let lx = W / 2, ly = 330;
+    if (S.pointer.panel >= 0) { lx = S.pointer.x; ly = S.pointer.y; }
+    else if (run.finderVisible) {
+      const r0 = PANEL_RECT[run.finder.panel];
+      lx = r0.x + (run.finder.x / M.PANEL_W) * r0.w;
+      ly = r0.y + (run.finder.y / M.PANEL_H) * r0.h;
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(PANEL_RECT[0].x, PANEL_RECT[0].y, PANEL_RECT[0].w, PANEL_RECT[0].h);
+    ctx.rect(PANEL_RECT[1].x, PANEL_RECT[1].y, PANEL_RECT[1].w, PANEL_RECT[1].h);
+    ctx.clip();
+    const g = ctx.createRadialGradient(lx, ly, radius * 0.45, lx, ly, radius);
+    g.addColorStop(0, 'rgba(10,14,34,0)');
+    g.addColorStop(0.75, 'rgba(10,14,34,0.34)');
+    g.addColorStop(1, 'rgba(10,14,34,0.62)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 100, W, 470);
+    ctx.beginPath(); ctx.arc(lx, ly, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(242,193,78,0.55)'; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.restore();
+    if (run.hintStage >= 1 && run.hintTarget) {
+      const a = run.hintTarget.anchors[0];
+      for (const r of PANEL_RECT) {
+        const sx = r.x + ((a.x - v.x) / v.w) * r.w, sy = r.y + ((a.y - v.y) / v.h) * r.h;
+        ctx.beginPath(); ctx.arc(sx, sy, run.hintStage >= 2 ? 30 : 52, 0, Math.PI * 2);
+        ctx.strokeStyle = run.hintStage >= 2 ? '#e4572e' : 'rgba(242,193,78,0.95)'; ctx.lineWidth = 3.4; ctx.stroke();
+      }
+    }
+    text(`Lantern ${radius}px`, W - 24, 90, 14, '#f2c14e', 'right', 'sans-serif', 'bold');
+  }
+
   // Magnifier lens follows the pointer over either panel.
   if (run.magnifier && S.pointer.panel >= 0) {
     const p = S.pointer.panel;
@@ -633,8 +733,29 @@ function drawPlay(t) {
     ctx.strokeStyle = 'rgba(247,242,226,0.7)'; ctx.lineWidth = 1.6; ctx.stroke();
   }
 
+  // Evidence Ledger strip: every find files a tagged clue under the panes.
+  const ly = 562;
+  rr(18, ly, W - 36, 62, 12);
+  ctx.fillStyle = 'rgba(247,242,226,0.07)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(201,162,39,0.55)'; ctx.lineWidth = 1.6; ctx.stroke();
+  text('EVIDENCE LEDGER', 32, ly + 18, 13, '#e8b04b', 'left', 'sans-serif', 'bold');
+  const entries = M.ledgerEntries(run.level, run.foundOrder);
+  const leader = M.ledgerLeader(run.level, run.foundOrder);
+  text(leader ? `points to ${leader.suspect.name} (${leader.count}/${leader.of})` : 'no evidence yet — find a shift', 32, ly + 42, 12.5, 'rgba(247,242,226,0.75)', 'left');
+  entries.forEach((e, i) => {
+    const x = 250 + i * 98;
+    if (x + 92 > W - 24) return;
+    rr(x, ly + 8, 92, 46, 8);
+    ctx.fillStyle = 'rgba(12,39,24,0.85)'; ctx.fill();
+    ctx.strokeStyle = e.color; ctx.lineWidth = 2; ctx.stroke();
+    text(`${e.icon} ${e.n}`, x + 46, ly + 19, 13, e.color, 'center', 'sans-serif', 'bold');
+    text(e.type, x + 46, ly + 34, 11, '#f7f2e2', 'center');
+    text(e.suspectName.split(' ')[0], x + 46, ly + 46, 10, 'rgba(247,242,226,0.7)', 'center');
+  });
+  if (!entries.length) text('Each difference you spot is filed here with the curator whose signature it bears.', 250, ly + 32, 13.5, 'rgba(247,242,226,0.6)', 'left');
+
   // Bottom control bar.
-  const by = 596;
+  const by = 634;
   const pity = M.pityReady({ missesSinceFind: run.missesSinceFind, stuckSec: run.elapsed - run.lastFindAt });
   const hintLabel = run.hintStage === 1 ? 'Hint: ring it' : pity && run.mode !== 'zen' ? 'Pity hint (free)' : `Hint (${run.bank.charges})`;
   button(24, by, 196, 52, hintLabel, () => useHint(run), { size: 16 });
@@ -647,41 +768,100 @@ function drawPlay(t) {
   // Itemised score breakdown: the HUD total is exactly this sum.
   const lines = run.mode === 'zen'
     ? [`Finds ${run.score.finds} \u00D7 100 = ${bd.findsPts}`, `Streak bonus +${bd.streakBonus}`, 'Zen: misses and hints are free']
-    : [`Finds ${run.score.finds} \u00D7 100 = ${bd.findsPts}`, `Streak bonus +${bd.streakBonus}`, `Misses ${run.score.misses} \u00D7 \u221225 = ${bd.missPts}`, `Hints ${run.score.hints} \u00D7 \u221240 = ${bd.hintPts}`, `Total ${bd.total}`];
-  lines.forEach((l, i) => text(l, 24, by + 84 + i * 24, 15, i === lines.length - 1 ? '#f2c14e' : 'rgba(247,242,226,0.85)', 'left', 'sans-serif', i === lines.length - 1 ? 'bold' : ''));
+    : [`Finds ${run.score.finds} \u00D7 100 = ${bd.findsPts} \u00B7 Streak +${bd.streakBonus}`,
+       `Misses ${run.score.misses} \u00D7 \u221225 = ${bd.missPts} \u00B7 Hints ${run.score.hints} \u00D7 \u221240 = ${bd.hintPts}`,
+       ...(bd.patrolPts ? [`Patrol bonus +${bd.patrolPts}`] : []),
+       `Total ${bd.total}`];
+  lines.forEach((l, i) => text(l, 24, by + 72 + i * 20, 13.5, i === lines.length - 1 ? '#f2c14e' : 'rgba(247,242,226,0.85)', 'left', 'sans-serif', i === lines.length - 1 ? 'bold' : ''));
 
   // Hint charges + pity meter.
-  text('Hint charges', 440, by + 84, 14, 'rgba(247,242,226,0.7)', 'left');
+  text('Hint charges', 440, by + 72, 13.5, 'rgba(247,242,226,0.7)', 'left');
   for (let i = 0; i < run.bank.max; i++) {
-    ctx.beginPath(); ctx.arc(452 + i * 26, by + 108, 9, 0, Math.PI * 2);
+    ctx.beginPath(); ctx.arc(452 + i * 26, by + 94, 9, 0, Math.PI * 2);
     ctx.fillStyle = i < run.bank.charges ? '#f2c14e' : 'rgba(247,242,226,0.15)'; ctx.fill();
     ctx.strokeStyle = 'rgba(247,242,226,0.4)'; ctx.stroke();
   }
-  text(pity ? 'Pity hint ready' : `Pity hint in ${Math.max(0, 6 - run.missesSinceFind)} misses`, 440, by + 136, 13, pity ? '#f2c14e' : 'rgba(247,242,226,0.55)', 'left');
+  text(pity ? 'Pity hint ready' : `Pity hint in ${Math.max(0, 6 - run.missesSinceFind)} misses`, 440, by + 120, 12.5, pity ? '#f2c14e' : 'rgba(247,242,226,0.55)', 'left');
 
   // Quadrant compass (permanent tool): remaining diffs per quarter.
   if (M.journalState(save).tools.compass) {
-    text('Compass', 648, by + 84, 14, 'rgba(247,242,226,0.7)', 'left');
+    text('Compass', 648, by + 72, 13.5, 'rgba(247,242,226,0.7)', 'left');
     const counts = [0, 0, 0, 0];
     M.remainingDiffs(run.level, run.found).forEach((d) => counts[M.hintQuadrant(d)]++);
     counts.forEach((c, q) => {
-      const x = 648 + (q % 2) * 44, y = by + 96 + Math.floor(q / 2) * 36;
-      rr(x, y, 40, 32, 6);
+      const x = 648 + (q % 2) * 44, y = by + 84 + Math.floor(q / 2) * 32;
+      rr(x, y, 40, 28, 6);
       ctx.fillStyle = c ? 'rgba(201,162,39,0.35)' : 'rgba(247,242,226,0.07)'; ctx.fill();
-      text(String(c), x + 20, y + 16, 15, '#f7f2e2', 'center', 'sans-serif', 'bold');
+      text(String(c), x + 20, y + 14, 14, '#f7f2e2', 'center', 'sans-serif', 'bold');
     });
   }
 
-  text('Click either pane \u00B7 scroll zooms both panes', 856, by + 84, 13.5, 'rgba(247,242,226,0.6)', 'left');
-  text('Drag pans \u00B7 hold B peeks \u00B7 arrows + Enter mark', 856, by + 106, 13.5, 'rgba(247,242,226,0.6)', 'left');
-  if (S.message && now() < S.messageUntil) text(S.message, 856, by + 138, 16, '#f7e08b', 'left', 'sans-serif', 'bold');
+  text('Click either pane \u00B7 scroll zooms both panes', 856, by + 72, 13, 'rgba(247,242,226,0.6)', 'left');
+  text('Drag pans \u00B7 hold B peeks \u00B7 arrows + Enter mark', 856, by + 92, 13, 'rgba(247,242,226,0.6)', 'left');
+  if (S.message && now() < S.messageUntil) text(S.message, 856, by + 120, 15, '#f7e08b', 'left', 'sans-serif', 'bold');
   if (run.timeLeft !== null) {
-    const total = run.mode === 'blitz' ? M.BLITZ_TIME : M.endlessSpec(run.levelIndex).time;
+    const total = run.mode === 'blitz' ? M.BLITZ_TIME : run.mode === 'patrol' ? M.PATROL_TIME : M.endlessSpec(run.levelIndex).time;
     rr(24, H - 22, W - 48, 10, 5);
     ctx.fillStyle = 'rgba(247,242,226,0.12)'; ctx.fill();
     rr(24, H - 22, (W - 48) * Math.max(0, run.timeLeft / total), 10, 5);
     ctx.fillStyle = run.timeLeft < 15 ? '#d64545' : '#7fb069'; ctx.fill();
   }
+}
+
+// ------------------------------------------------------------------ verdict
+
+function wrapText(str, x, y, maxW, size, color, lh = 24, align = 'center') {
+  ctx.font = `${size}px sans-serif`; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'middle';
+  const words = str.split(' ');
+  let lineStr = '', ly = y;
+  for (const w of words) {
+    if (ctx.measureText(lineStr + ' ' + w).width > maxW) { ctx.fillText(lineStr, x, ly); ly += lh; lineStr = w; }
+    else lineStr = lineStr ? lineStr + ' ' + w : w;
+  }
+  if (lineStr) ctx.fillText(lineStr, x, ly);
+  return ly;
+}
+
+function drawVerdict() {
+  drawBackground();
+  drawHeader(false);
+  const run = S.run;
+  const chap = M.chapterFor(run.scene);
+  const entries = M.ledgerEntries(run.level, run.foundOrder);
+  const tallies = M.suspectTallies(run.level);
+  text('The Verdict', W / 2, 112, 34, '#f7f2e2', 'center', 'Georgia, serif', 'bold');
+  text(`Ch.${chap.n} ${chap.title} \u00B7 ${chap.scene} \u00B7 ${M.TIERS[run.tier].name} tier`, W / 2, 146, 16, '#e8b04b', 'center', 'sans-serif', 'bold');
+  wrapText(chap.story, W / 2, 178, 980, 15.5, 'rgba(247,242,226,0.85)', 23);
+  text(`All ${run.level.diffs.length} shifts found. The ledger below is the whole case — accuse the curator the evidence points to. Right: +${M.VERDICT_RIGHT_PTS} \u00B7 Wrong: ${M.VERDICT_WRONG_PTS}`, W / 2, 252, 15, '#cfe8c9', 'center', 'sans-serif', 'bold');
+
+  // The evidence, filed: one chip per find, tagged to its curator.
+  entries.forEach((e, i) => {
+    const x = 90 + (i % 5) * 222, y = 282 + Math.floor(i / 5) * 64;
+    rr(x, y, 206, 54, 9);
+    ctx.fillStyle = 'rgba(247,242,226,0.08)'; ctx.fill();
+    ctx.strokeStyle = e.color; ctx.lineWidth = 2; ctx.stroke();
+    text(`${e.icon} #${e.n} ${e.type}`, x + 103, y + 18, 13.5, e.color, 'center', 'sans-serif', 'bold');
+    text(`${e.label} \u2192 ${e.suspectName}`, x + 103, y + 38, 11.5, '#f7f2e2', 'center');
+  });
+
+  // Suspect cards: signature, tally, motto. Click to accuse.
+  const sy = entries.length > 5 ? 428 : 364;
+  text('Who swapped the specimens?', W / 2, sy, 19, '#f7f2e2', 'center', 'Georgia, serif', 'bold');
+  M.SUSPECTS.forEach((s, i) => {
+    const x = 66 + i * 236, y = sy + 24, w = 220, h = 196;
+    const hover = S.pointer.x >= x && S.pointer.x <= x + w && S.pointer.y >= y && S.pointer.y <= y + h;
+    rr(x, y, w, h, 14);
+    ctx.fillStyle = hover ? 'rgba(247,242,226,0.2)' : 'rgba(247,242,226,0.09)'; ctx.fill();
+    ctx.strokeStyle = s.color; ctx.lineWidth = hover ? 3.4 : 2.2; ctx.stroke();
+    text(s.icon, x + w / 2, y + 34, 30, s.color, 'center');
+    text(s.name, x + w / 2, y + 66, 19, '#f7f2e2', 'center', 'sans-serif', 'bold');
+    text(s.role, x + w / 2, y + 88, 12.5, 'rgba(247,242,226,0.7)', 'center');
+    text(`signature: ${s.signature}`, x + w / 2, y + 110, 13, s.color, 'center', 'sans-serif', 'bold');
+    text(`evidence: ${tallies[s.id]}`, x + w / 2, y + 132, 15, '#f2c14e', 'center', 'sans-serif', 'bold');
+    wrapText(`\u201C${s.motto}\u201D`, x + w / 2, y + 158, w - 24, 11.5, 'rgba(247,242,226,0.65)', 15);
+    S.regions.push({ x, y, w, h, action: () => accuse(run, s.id) });
+  });
+  text('Count the ledger: the culprit is whoever the evidence points to most. A tie accuses fairly.', W / 2, sy + 248, 13.5, 'rgba(247,242,226,0.6)', 'center');
 }
 
 // ------------------------------------------------------------------ results
@@ -696,16 +876,27 @@ function drawResults() {
     text('\u2605'.repeat(r.stars) + '\u2606'.repeat(3 - r.stars), W / 2, 168, 44, '#f2c14e', 'center');
     text(r.stars === 3 ? 'Flawless keeping: at most one miss, no hints' : r.stars === 2 ? 'Keen eyes' : 'The glasshouse thanks you', W / 2, 204, 15, 'rgba(247,242,226,0.8)', 'center');
   }
+  if (r.verdict) {
+    const v = r.verdict;
+    const accused = M.SUSPECT_BY_ID[v.accusedId];
+    const culpritNames = v.culprits.map((id) => M.SUSPECT_BY_ID[id].name).join(' & ');
+    text(v.correct
+      ? `\u2713 Verdict right: ${accused.name} swapped them. Case evidence filed.`
+      : `\u2717 Verdict wrong: you accused ${accused.name}; the ledger pointed to ${culpritNames}.`,
+      W / 2, 228, 16.5, v.correct ? '#7fb069' : '#e88', 'center', 'sans-serif', 'bold');
+  }
   const bd = r.bd;
   const rows = [
     ['Finds', `${run.score.finds} \u00D7 100`, bd.findsPts],
     ['Streak bonus (best x' + run.score.bestStreak + ')', '', bd.streakBonus],
     ['Misses', `${run.score.misses} \u00D7 \u221225`, bd.missPts],
     ['Hints', `${run.score.hints} \u00D7 \u221240`, bd.hintPts],
+    ...(r.verdict ? [['Verdict', r.verdict.correct ? 'right call' : 'wrong call', bd.verdictPts]] : []),
+    ...(bd.patrolPts ? [['Patrol bonus', 'lantern time paid', bd.patrolPts]] : []),
     ['Total', '', bd.total],
   ];
   rows.forEach(([label, calc, val], i) => {
-    const y = 250 + i * 38;
+    const y = 262 + i * 34;
     const last = i === rows.length - 1;
     text(label, W / 2 - 220, y, last ? 20 : 16, last ? '#f2c14e' : '#f7f2e2', 'left', 'sans-serif', last ? 'bold' : '');
     text(calc, W / 2 + 60, y, 14, 'rgba(247,242,226,0.6)', 'center');
@@ -744,7 +935,7 @@ function drawResults() {
   if (run.mode === 'campaign' || run.mode === 'mastery') {
     const nextTier = run.tier + 1;
     if (nextTier < 6) button(W / 2 - 330, by, 210, 54, 'Next tier', () => startRun(run.mode, { scene: run.scene, tier: nextTier }), { primary: true, size: 16 });
-    else if (run.scene + 1 < 10) button(W / 2 - 330, by, 210, 54, 'Next scene', () => startRun(run.mode, { scene: run.scene + 1, tier: 0 }), { primary: true, size: 16 });
+    else if (run.scene + 1 < M.SCENES.length) button(W / 2 - 330, by, 210, 54, 'Next chapter', () => startRun(run.mode, { scene: run.scene + 1, tier: 0 }), { primary: true, size: 16 });
     button(W / 2 - 105, by, 210, 54, 'Replay', () => startRun(run.mode, { scene: run.scene, tier: run.tier }), { size: 16 });
     button(W / 2 + 120, by, 210, 54, 'Map & Journal', () => { S.screen = 'campaign'; }, { size: 16 });
   } else {
@@ -756,9 +947,9 @@ function drawResults() {
 // ------------------------------------------------------------------ onboarding
 
 const ONBOARDING = [
-  ['1. Two panes, one dawn', 'The left pane is the original; the right has shifted. Click or tap a difference on EITHER pane — a bud that bloomed, a butterfly that moved, a label that traded places.'],
-  ['2. Hints glow, then ring', 'A hint first lights the quarter of the pane, then rings the specimen. Hints never point at the last difference, and a free pity hint arrives after 6 misses.'],
-  ['3. Stars grow the glasshouse', 'Finish levels to earn stars. Stars press specimens into your Journal, restore the glasshouse pane by pane, and unlock permanent tools. 3 stars = at most one miss, no hints.'],
+  ['1. Two panes, one swapper', 'Someone on the curator staff is swapping specimens between the twin panes. Click or tap a difference on EITHER pane — a bud that bloomed, a label turned on its stem, a surface repainted.'],
+  ['2. Every find files evidence', 'Each shift bears one curator\u2019s signature and lands in the Evidence Ledger under the panes. Hints glow, then ring, and never point at the last difference. When the pair is solved, deliver your Verdict: accuse whoever the ledger points to most.'],
+  ['3. Stars grow the glasshouse', 'Finish levels to earn stars. Stars press specimens into your Journal, restore the glasshouse pane by pane, and unlock permanent tools. Right verdicts close the case, chapter by chapter. 3 stars = at most one miss, no hints.'],
 ];
 function drawOnboarding() {
   ctx.fillStyle = 'rgba(8,26,16,0.82)'; ctx.fillRect(0, 0, W, H);
@@ -896,21 +1087,24 @@ function stageShot() {
   if (SHOT === 'cover') {
     S.run = newRun('campaign', { scene: 0, tier: 3, runSeed: 'shot-cover' });
     S.screen = 'play';
-    // Four found, four still hiding: the mechanic sells itself.
-    S.run.level.diffs.slice(0, 4).forEach((d) => { S.run.found.add(d.id); M.applyFind(S.run.score); });
+    // Four found, four still hiding: badges ring both panes, the counter
+    // reads "4 left", and the ledger already points at a curator.
+    S.run.level.diffs.slice(0, 4).forEach((d) => { S.run.found.add(d.id); S.run.foundOrder.push(d.id); M.applyFind(S.run.score); });
     S.run.elapsed = 42;
   } else if (SHOT === 'gameplay') {
-    S.run = newRun('campaign', { scene: 6, tier: 4, runSeed: 'shot-gameplay' });
+    S.run = newRun('campaign', { scene: 10, tier: 4, runSeed: 'shot-gameplay' });
     S.screen = 'play';
-    // Stage around one hinted specimen: the two nearest diffs already found
-    // (their badges stay in frame), the hint glow on the third.
-    const hinted = S.run.level.diffs[2];
+    // Night Herbarium mid-case: three clues filed in the ledger, the hint
+    // glow on a fourth, the magnifier over living detail. Stage around the
+    // diff nearest the pane centre so zoom and lens stay in frame.
+    const hinted = [...S.run.level.diffs].sort((a, b) =>
+      Math.hypot(a.anchors[0].x - 400, a.anchors[0].y - 300) - Math.hypot(b.anchors[0].x - 400, b.anchors[0].y - 300))[0];
     const anchor = hinted.anchors[0];
     const nearest = S.run.level.diffs
       .filter((d) => d.id !== hinted.id)
       .sort((a, b) => Math.hypot(a.anchors[0].x - anchor.x, a.anchors[0].y - anchor.y) - Math.hypot(b.anchors[0].x - anchor.x, b.anchors[0].y - anchor.y))
-      .slice(0, 2);
-    nearest.forEach((d) => { S.run.found.add(d.id); M.applyFind(S.run.score); });
+      .slice(0, 3);
+    nearest.forEach((d) => { S.run.found.add(d.id); S.run.foundOrder.push(d.id); M.applyFind(S.run.score); });
     S.run.hintTarget = hinted;
     S.run.hintStage = 1;
     // Zoom and lens centred on the hinted specimen, so the magnifier shows
@@ -919,21 +1113,38 @@ function stageShot() {
     S.run.magnifier = true;
     const v = viewRect(S.run);
     const r = PANEL_RECT[1];
-    S.pointer.x = r.x + ((anchor.x - v.x) / v.w) * r.w - 52;
-    S.pointer.y = r.y + ((anchor.y - v.y) / v.h) * r.h + 36;
+    S.pointer.x = r.x + ((anchor.x - v.x) / v.w) * r.w - 30;
+    S.pointer.y = r.y + ((anchor.y - v.y) / v.h) * r.h + 22;
     S.pointer.panel = 1;
     S.run.elapsed = 87;
     S.run.lastFindAt = 60;
+  } else if (SHOT === 'verdict') {
+    // The case at its climax: a solved Night Herbarium pair, the full
+    // ledger filed, five curators awaiting the accusation.
+    save = M.defaultSave();
+    save.settings.onboarded = true;
+    S.run = newRun('campaign', { scene: 10, tier: 3, runSeed: 'shot-verdict' });
+    S.run.level.diffs.forEach((d) => { S.run.found.add(d.id); S.run.foundOrder.push(d.id); M.applyFind(S.run.score); });
+    S.run.elapsed = 96;
+    S.screen = 'verdict';
   } else if (SHOT === 'journal') {
-    // A keeper deep into the season: seven scenes pressed, glasshouse at
-    // stage 4 (seed shelf + dawn lamp lit), every tool active.
+    // A keeper deep into the case: eight chapters pressed, glasshouse at
+    // stage 4 (seed shelf + dawn lamp lit), every tool active, verdicts
+    // filed across the map.
     save = M.defaultSave();
     [0, 1, 2, 3, 4, 5].forEach((s) => { for (let t = 0; t < 6; t++) save.stars[`${s}-${t}`] = t < 5 ? 3 : 2; });
     for (let t = 0; t < 6; t++) save.stars[`6-${t}`] = 3;
     save.stars['7-0'] = 3; save.stars['7-1'] = 2;
+    save.stars['10-0'] = 3; save.stars['10-1'] = 3; save.stars['10-2'] = 2;
+    [0, 1, 2, 3, 4, 5, 6].forEach((s) => { for (let t = 0; t < 6; t++) save.mystery[`${s}-${t}`] = { accused: M.SUSPECTS[(s + t) % 5].id, correct: (s + t) % 4 !== 0 }; });
+    save.mystery['7-0'] = { accused: 'vera', correct: true };
+    save.mystery['7-1'] = { accused: 'otto', correct: false };
+    save.mystery['10-0'] = { accused: 'tomas', correct: true };
+    save.mystery['10-1'] = { accused: 'tomas', correct: true };
+    save.mystery['10-2'] = { accused: 'mira', correct: true };
     save.settings.onboarded = true;
     S.screen = 'campaign'; S.mapMode = 'campaign';
-    S.journalDetail = M.journalState(save).entries[6];
+    S.journalDetail = M.journalState(save).entries[10];
   } else if (SHOT === 'daily') {
     save = M.defaultSave();
     const today = M.dateStrUTC(new Date());
@@ -963,6 +1174,7 @@ function tick() {
     run.lastTick = realNow;
     if (!run.finished && S.onboardingStep < 0) {
       run.elapsed += dt;
+      run.levelElapsed += dt;
       M.updateHintBank(run.bank, run.elapsed);
       if (run.timeLeft !== null) {
         run.timeLeft -= dt;
@@ -972,6 +1184,7 @@ function tick() {
     drawPlay(t);
   } else if (S.screen === 'campaign') drawCampaign();
   else if (S.screen === 'daily') drawDaily();
+  else if (S.screen === 'verdict') drawVerdict();
   else if (S.screen === 'results') drawResults();
   else drawMenu();
   if (S.onboardingStep >= 0) drawOnboarding();

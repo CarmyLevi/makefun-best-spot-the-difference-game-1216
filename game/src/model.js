@@ -1,11 +1,15 @@
 // Lumen Botanica — The Glasshouse Twins: the pure game model.
 //
 // Everything here is deterministic and free of DOM/canvas: seeded scene
-// generation, the nine difference mutations, the fairness guarantees the
+// generation, the eleven difference mutations, the fairness guarantees the
 // dossier promises (exact diff count, hard no-overlap, quadrant spread,
 // edge presence, size floor, royal hit radius, two-home moved objects),
-// scoring, the six modes, two-stage hints with pity, the Specimen Journal,
+// scoring, the seven modes, two-stage hints with pity, the Specimen Journal,
 // living-specimen phases, the keyboard finder, and versioned saves.
+// v2 adds The Swapped Specimens: a five-suspect mystery layer over the
+// campaign. Every difference type is one curator's signature, every find
+// files an evidence-ledger entry tagged to that curator, and each level
+// ends in a Verdict — accuse the curator the evidence points to.
 // tests/game.test.mjs sweeps hundreds of levels against these functions.
 
 export const PANEL_W = 560;
@@ -147,6 +151,14 @@ export const SCENES = [
     sky: ['#e8ecf7', '#cdd8ee'], ground: '#4a5570', accent: '#c9d4f2', glass: '#eef1fa',
     kinds: ['lily', 'lotus', 'mushroom', 'lantern', 'bell', 'dragonfly', 'fern', 'stone', 'label', 'vine', 'orchid', 'droplet'],
     journal: { latin: 'Lunaria noctis', fact: 'Moon lilies bloom only in the panel you are not watching.' } },
+  { name: 'Night Herbarium', backdrop: 'night', root: 185.0,
+    sky: ['#232f52', '#3a4a78'], ground: '#2c3550', accent: '#f2c14e', glass: '#39466e',
+    kinds: ['book', 'label', 'lantern', 'mushroom', 'fern', 'seedjar', 'bell', 'stone', 'herb', 'droplet', 'vine', 'hygrometer'],
+    journal: { latin: 'Herba nocturna', fact: 'Pressed by lantern light, its leaves keep a silver edge.' } },
+  { name: 'Pollinator Vault', backdrop: 'pollinator', root: 349.2,
+    sky: ['#fdf6d8', '#f7e3a1'], ground: '#8a6a3a', accent: '#e8a020', glass: '#fdf3cf',
+    kinds: ['bee', 'butterfly', 'sunflower', 'tulip', 'orchid', 'herb', 'lantern', 'label', 'seedjar', 'vine', 'droplet', 'basket'],
+    journal: { latin: 'Apis archivum', fact: 'The vault bees file pollen by colour, never by flower.' } },
 ];
 
 // ------------------------------------------------------------------ levels
@@ -160,7 +172,14 @@ export const TIERS = [
   { name: 'Master Keeper', diffs: 10 },
 ];
 
-export const DIFF_TYPES = ['remove', 'add', 'color', 'resize', 'flip', 'move', 'swap', 'detail', 'bloom'];
+export const DIFF_TYPES = ['remove', 'add', 'color', 'resize', 'flip', 'move', 'swap', 'detail', 'bloom', 'rotate', 'pattern'];
+
+// PATTERN repaints a specimen's surface (plain / hatched / spotted), so only
+// kinds with a surface that can carry a pattern are eligible. ROTATE turns
+// a specimen 90 or 180 degrees; every kind but the near-round stone has a
+// clear "up", so a quarter turn is always visible.
+export const PATTERN_KINDS = ['mushroom', 'bee', 'butterfly', 'monstera', 'cactus', 'pot', 'basket', 'lantern', 'seedjar', 'book', 'label', 'bell', 'koi', 'frog', 'hygrometer'];
+export const PATTERN_NAMES = ['plain', 'hatched', 'spotted'];
 
 function eligibleFor(type, obj) {
   const k = KINDS[obj.kind];
@@ -169,6 +188,8 @@ function eligibleFor(type, obj) {
     case 'detail': return !!k.detail;
     case 'flip': return !!k.flip;
     case 'color': return k.colors.length >= 3;
+    case 'rotate': return obj.kind !== 'stone';
+    case 'pattern': return PATTERN_KINDS.includes(obj.kind);
     default: return true;
   }
 }
@@ -203,6 +224,7 @@ function generateObjects(sceneIdx, rng, tier) {
   for (let i = 0; i < 8; i++) kindPlan.push(pick(FLOWER_KINDS.filter((k) => scene.kinds.includes(k)).length ? FLOWER_KINDS.filter((k) => scene.kinds.includes(k)) : FLOWER_KINDS));
   for (let i = 0; i < 5; i++) kindPlan.push(pick(DETAIL_KINDS));
   for (let i = 0; i < 6; i++) kindPlan.push(pick(FLIP_KINDS));
+  for (let i = 0; i < 6; i++) kindPlan.push(pick(PATTERN_KINDS));
   while (kindPlan.length < positions.length) kindPlan.push(pick(scene.kinds));
   const kinds = shuffle(rng, kindPlan).slice(0, positions.length);
 
@@ -221,6 +243,8 @@ function generateObjects(sceneIdx, rng, tier) {
       flip: rng() < 0.5,
       detail: KINDS[kind].detail ? dLo + Math.floor(rng() * (dHi - dLo + 1)) : 0,
       bloom: KINDS[kind].flower ? (rng() < 0.55 ? 1 : 0) : 0,
+      rot: 0,
+      pattern: PATTERN_KINDS.includes(kind) ? Math.floor(rng() * 3) : 0,
       seed: Math.floor(rng() * 100000),
       z: i,
     };
@@ -269,7 +293,7 @@ export function makeLevel(sceneIdx, tier, seedStr, diffCountOverride = null) {
               if (!anchorsClear(anchors, x, y)) continue;
               if (objects.some((o) => dist(o.x, o.y, x, y) < 38)) continue;
               const kind = SCENES[sceneIdx].kinds[Math.floor(rng() * SCENES[sceneIdx].kinds.length)];
-              const added = { id: `add${diffs.length}`, kind, x, y, s: r1(30 + rng() * 16), c: Math.floor(rng() * KINDS[kind].colors.length), flip: rng() < 0.5, detail: 3, bloom: KINDS[kind].flower ? 1 : 0, seed: Math.floor(rng() * 100000), z: 900 + diffs.length };
+              const added = { id: `add${diffs.length}`, kind, x, y, s: r1(30 + rng() * 16), c: Math.floor(rng() * KINDS[kind].colors.length), flip: rng() < 0.5, detail: 3, bloom: KINDS[kind].flower ? 1 : 0, rot: 0, pattern: PATTERN_KINDS.includes(kind) ? Math.floor(rng() * 3) : 0, seed: Math.floor(rng() * 100000), z: 900 + diffs.length };
               anchors.push({ x, y });
               diffs.push({ id: `d${diffs.length}`, type, objId: added.id, added, anchors: [{ x, y }], radius: hitRadiusFor(added) });
               typePtr = (typePtr + t + 1) % DIFF_TYPES.length;
@@ -371,6 +395,8 @@ export function makeLevel(sceneIdx, tier, seedStr, diffCountOverride = null) {
           break;
         }
         case 'bloom': o.bloom = orig.bloom ? 0 : 1; break;
+        case 'rotate': o.rot = (orig.rot || 0) + (rng() < 0.5 ? Math.PI / 2 : Math.PI); break;
+        case 'pattern': o.pattern = ((orig.pattern || 0) + 1 + Math.floor(rng() * 2)) % 3; break;
       }
     }
     const rightFinal = right.filter((o) => !removed.has(o.id));
@@ -426,7 +452,7 @@ export function levelSignature(level) {
 // ------------------------------------------------------------------ scoring
 
 export function createScore() {
-  return { finds: 0, misses: 0, hints: 0, streak: 0, bestStreak: 0, streakBonus: 0 };
+  return { finds: 0, misses: 0, hints: 0, streak: 0, bestStreak: 0, streakBonus: 0, verdictPts: 0, verdictCorrect: null, patrolPts: 0 };
 }
 export function applyFind(s) {
   s.finds++; s.streak++; s.bestStreak = Math.max(s.bestStreak, s.streak);
@@ -435,11 +461,21 @@ export function applyFind(s) {
 }
 export function applyMiss(s) { s.misses++; s.streak = 0; return s; }
 export function applyHintUse(s) { s.hints++; return s; }
+export const VERDICT_RIGHT_PTS = 300;
+export const VERDICT_WRONG_PTS = -100;
+export function applyVerdict(s, correct) {
+  s.verdictCorrect = !!correct;
+  s.verdictPts = correct ? VERDICT_RIGHT_PTS : VERDICT_WRONG_PTS;
+  return s;
+}
+export function applyPatrolBonus(s, pts) { s.patrolPts += Math.max(0, Math.floor(pts)); return s; }
 export function breakdown(s) {
   const findsPts = s.finds * 100;
   const missPts = -25 * s.misses;
   const hintPts = -40 * s.hints;
-  return { findsPts, streakBonus: s.streakBonus, missPts, hintPts, total: findsPts + s.streakBonus + missPts + hintPts };
+  const verdictPts = s.verdictPts || 0;
+  const patrolPts = s.patrolPts || 0;
+  return { findsPts, streakBonus: s.streakBonus, missPts, hintPts, verdictPts, patrolPts, total: findsPts + s.streakBonus + missPts + hintPts + verdictPts + patrolPts };
 }
 export function starsFor({ misses, hints }) {
   if (misses <= 1 && hints === 0) return 3;
@@ -504,6 +540,122 @@ export function endlessSpec(n) {
 export function endlessLevel(runSeed, n) {
   const s = endlessSpec(n);
   return makeLevel(s.scene, s.tier, `lb-endless-${runSeed}-${n}`, s.diffs);
+}
+
+// Dusk Patrol: night pairs under a lantern whose light slowly shrinks.
+// Fairness is untouched — the lantern only dims the view, the hit test,
+// hints and royal radius are the same as daylight. The radius never drops
+// below PATROL_MIN_RADIUS, so every diff stays findable to the last second.
+export const PATROL_TIME = 90;
+export const PATROL_MAX_RADIUS = 270;
+export const PATROL_MIN_RADIUS = 115;
+export const PATROL_SCENES = [10, 9]; // Night Herbarium, Moon Garden
+export function patrolRadius(elapsedSec, totalSec = PATROL_TIME) {
+  const t = clamp(elapsedSec / Math.max(1, totalSec), 0, 1);
+  return Math.round(PATROL_MAX_RADIUS - (PATROL_MAX_RADIUS - PATROL_MIN_RADIUS) * t);
+}
+export function patrolSpec(n) {
+  return { diffs: Math.min(10, 5 + Math.floor(n / 2)), time: PATROL_TIME, scene: PATROL_SCENES[n % PATROL_SCENES.length], tier: Math.min(5, 1 + Math.floor(n / 2)) };
+}
+export function patrolLevel(runSeed, n) {
+  const s = patrolSpec(n);
+  return makeLevel(s.scene, s.tier, `lb-patrol-${runSeed}-${n}`, s.diffs);
+}
+/** Patrol bonus for clearing a pair: leftover lantern time pays. */
+export function patrolBonusFor({ timeLeft, finds }) {
+  return Math.max(0, Math.floor(timeLeft)) * 3 + Math.max(0, finds) * 10;
+}
+
+// ------------------------------------------------------------------ mystery
+//
+// The Swapped Specimens. Someone on the curator staff has been swapping
+// specimens between the twin panes, and each curator leaves a signature:
+// the kinds of shifts they always make. Every diff type belongs to exactly
+// one curator, so every find files evidence against one suspect. The
+// culprit of a level is the curator the evidence points to most — count
+// the ledger and the verdict is deducible, never a guess. A tie at the top
+// accuses fairly: any curator tied for the most evidence is a right call.
+
+export const SUSPECTS = [
+  { id: 'vera', name: 'Vera Vane', role: 'Head of Colour', signature: 'color', color: '#e86aa8', icon: '\u25CF', motto: 'A petal out of place is a petal improved.' },
+  { id: 'tomas', name: 'Tomas Turn', role: 'Keeper of Angles', signature: 'rotate', color: '#4a9dd8', icon: '\u25B2', motto: 'Everything reads better a quarter-turn on.' },
+  { id: 'mira', name: 'Mira Mott', role: 'Pattern Archivist', signature: 'pattern', color: '#f28c28', icon: '\u25A0', motto: 'Plain surfaces are just patterns that gave up.' },
+  { id: 'otto', name: 'Otto Omen', role: 'Night Registrar', signature: 'swap', color: '#57b06e', icon: '\u25C6', motto: 'Two specimens, two homes — who is counting?' },
+  { id: 'ines', name: 'Ines Idle', role: 'Bud Tender', signature: 'bloom', color: '#b565d8', icon: '\u273F', motto: 'I only ever open what was about to open.' },
+];
+export const SUSPECT_BY_ID = Object.fromEntries(SUSPECTS.map((s) => [s.id, s]));
+// Each of the eleven diff types is one curator's signature hand.
+export const DIFF_TO_SUSPECT = {
+  color: 'vera', resize: 'vera',
+  rotate: 'tomas', flip: 'tomas',
+  pattern: 'mira', detail: 'mira',
+  swap: 'otto', move: 'otto', remove: 'otto',
+  bloom: 'ines', add: 'ines',
+};
+export const DIFF_LABELS = {
+  remove: 'specimen vanished', add: 'specimen appeared', color: 'colour changed',
+  resize: 'size changed', flip: 'mirrored', move: 'moved house', swap: 'traded places',
+  detail: 'detail changed', bloom: 'bud opened early', rotate: 'turned on its stem',
+  pattern: 'surface repainted',
+};
+
+export function suspectForDiff(diff) { return SUSPECT_BY_ID[DIFF_TO_SUSPECT[diff.type]]; }
+/** One ledger entry per found diff, in the order the diffs were found. */
+export function ledgerEntries(level, foundIds) {
+  const byId = new Map(level.diffs.map((d) => [d.id, d]));
+  return foundIds.filter((id) => byId.has(id)).map((id, i) => {
+    const d = byId.get(id);
+    const s = suspectForDiff(d);
+    return { n: i + 1, diffId: d.id, type: d.type, label: DIFF_LABELS[d.type], suspectId: s.id, suspectName: s.name, icon: s.icon, color: s.color };
+  });
+}
+/** Evidence tally per suspect over the whole level (the full case file). */
+export function suspectTallies(level) {
+  const tallies = Object.fromEntries(SUSPECTS.map((s) => [s.id, 0]));
+  for (const d of level.diffs) tallies[DIFF_TO_SUSPECT[d.type]]++;
+  return tallies;
+}
+/** The culprit(s): whoever the evidence points to most. Ties accuse fairly. */
+export function culpritsFor(level) {
+  const tallies = suspectTallies(level);
+  const max = Math.max(...Object.values(tallies));
+  return SUSPECTS.filter((s) => tallies[s.id] === max).map((s) => s.id);
+}
+export function verdictFor(level, accusedId) {
+  const tallies = suspectTallies(level);
+  const culprits = culpritsFor(level);
+  const correct = culprits.includes(accusedId);
+  return { correct, culprits, tallies, points: correct ? VERDICT_RIGHT_PTS : VERDICT_WRONG_PTS, accusedId };
+}
+/** The suspect the found evidence so far points to most (ledger leader). */
+export function ledgerLeader(level, foundIds) {
+  const entries = ledgerEntries(level, foundIds);
+  if (!entries.length) return null;
+  const counts = {};
+  for (const e of entries) counts[e.suspectId] = (counts[e.suspectId] || 0) + 1;
+  let best = null, bestN = -1;
+  for (const s of SUSPECTS) if ((counts[s.id] || 0) > bestN) { best = s; bestN = counts[s.id] || 0; }
+  return { suspect: best, count: bestN, of: entries.length };
+}
+
+// One chapter per scene: the case opens a new wing of the glasshouse.
+export const CHAPTERS = [
+  { title: 'The First Swap', story: 'At dawn the Dawn Glasshouse panes no longer agree, and the night log is missing a page. Someone on staff is swapping specimens between the twins. Find every shift, file the evidence, and name them.' },
+  { title: 'Pink Is a Confession', story: 'The Orchid House blooms are the wrong pink — or the right pink in the wrong pots. Vera Vane swears she never touches colour after hours. The ledger will decide.' },
+  { title: 'Stones Out of Place', story: 'In the Fern Grotto even the stones have moved, and Otto Omen was seen carrying a basket at midnight. Baskets are innocent. Registrars, less so.' },
+  { title: 'Quarter-Turns at Noon', story: 'Every cactus in the Desert Dome leans a quarter-turn from yesterday. Tomas Turn calls it light-chasing. The shadows disagree.' },
+  { title: 'The Koi Saw Something', story: 'The oldest koi surfaces only when both panes agree, and today it refuses. Whatever shifted in the Conservatory, the fish witnessed it.' },
+  { title: 'Jar Thirteen', story: 'Seed Vault jar 13 holds seeds for a flower no one has named, and its label has been repainted. Mira Mott archives patterns. She also, perhaps, forges them.' },
+  { title: 'Wings Over the Atrium', story: 'Butterflies trade flowers at every chime, so a shifted wing proves nothing — unless the pattern on the wing is new. Check the ledger twice.' },
+  { title: 'Pressed and Swapped', story: 'Herbarium leaves keep the scent of their first dawn, but two pressed specimens have traded pages. Someone with archive keys is tidying history.' },
+  { title: 'Rain Writes Names', story: 'Rain on the pavilion roof spells the keeper\u2019s name in drops, and this morning it spelled a different one. Ines Idle tends the buds here. Buds, and perhaps more.' },
+  { title: 'Moonlight Alibis', story: 'Moon lilies bloom only in the pane you are not watching, which makes the Moon Garden the perfect room for a quiet swap. Five curators. One moon. No alibis.' },
+  { title: 'Lanterns in the Stacks', story: 'The Night Herbarium is read by lantern light, and last night one lantern burned past closing. Whoever read there left the specimens turned.' },
+  { title: 'The Vault of Bees', story: 'Vault bees file pollen by colour, never by flower — and the filing is wrong. The final chapter: close the case where the evidence is sweetest.' },
+];
+export function chapterFor(sceneIdx) {
+  const c = CHAPTERS[sceneIdx] || CHAPTERS[0];
+  return { n: sceneIdx + 1, scene: SCENES[sceneIdx]?.name || '', title: c.title, story: c.story };
 }
 
 export function leaderboardInsert(board, entry) {
@@ -635,7 +787,7 @@ export function finderMark(level, f, foundSet) {
 
 // ------------------------------------------------------------------ saves
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export function defaultSave() {
   return {
     version: SAVE_VERSION,
@@ -645,6 +797,8 @@ export function defaultSave() {
     dailyEvents: {},
     stats: {}, // per scene: {plays, finds, misses}
     album: [],
+    mystery: {}, // per campaign level 's-t': {accused, correct} — the case file
+    patrolBest: 0,
     settings: { muted: false, reducedMotion: false, highContrast: false, plainMarkers: false, livingOn: true, onboarded: false },
   };
 }
@@ -688,8 +842,17 @@ export function sanitizeSave(raw) {
     }
   }
   if (Array.isArray(raw.album)) {
-    save.album = [...new Set(raw.album.filter((k) => typeof k === 'string' && /^\d{1,2}-\d$/.test(k)))].slice(0, 60);
+    save.album = [...new Set(raw.album.filter((k) => typeof k === 'string' && /^\d{1,2}-\d$/.test(k)))].slice(0, 72);
   }
+  // v3 fields. A v2 save simply has none of these: migration is the
+  // defaults above, and every v2 star, streak and setting survives.
+  if (isObj(raw.mystery)) {
+    for (const [k, v] of Object.entries(raw.mystery)) {
+      if (!/^\d{1,2}-\d$/.test(k) || !isObj(v)) continue;
+      if (SUSPECT_BY_ID[v.accused] && typeof v.correct === 'boolean') save.mystery[k] = { accused: v.accused, correct: v.correct };
+    }
+  }
+  save.patrolBest = cleanInt(raw.patrolBest, 0, 1000000) ?? 0;
   if (isObj(raw.settings)) {
     for (const k of Object.keys(save.settings)) {
       if (typeof raw.settings[k] === 'boolean') save.settings[k] = raw.settings[k];
@@ -709,4 +872,26 @@ export function accuracyOf(save, sceneIdx) {
   const st = save.stats[sceneIdx];
   if (!st || st.finds + st.misses === 0) return null;
   return st.finds / (st.finds + st.misses);
+}
+
+/** File a verdict in the case book; a right call is never overwritten by a wrong replay. */
+export function recordVerdict(save, sceneIdx, tier, verdict) {
+  const key = `${sceneIdx}-${tier}`;
+  const prev = save.mystery[key];
+  if (!prev || verdict.correct || !prev.correct) save.mystery[key] = { accused: verdict.accusedId, correct: verdict.correct };
+  return save;
+}
+/** Case progress: verdicts filed, cases closed (right calls), per-chapter state. */
+export function mysteryState(save) {
+  const entries = Object.entries(save.mystery || {});
+  const closed = entries.filter(([, v]) => v.correct).length;
+  const chapters = SCENES.map((s, i) => {
+    let filed = 0, right = 0;
+    for (let t = 0; t < TIERS.length; t++) {
+      const v = (save.mystery || {})[`${i}-${t}`];
+      if (v) { filed++; if (v.correct) right++; }
+    }
+    return { scene: i, name: s.name, title: CHAPTERS[i].title, filed, right, solved: right >= 4 };
+  });
+  return { filed: entries.length, closed, total: SCENES.length * TIERS.length, chapters, caseClosed: closed >= 60 };
 }
