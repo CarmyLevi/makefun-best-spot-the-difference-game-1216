@@ -1,9 +1,11 @@
 // codex.js — the Codex of 20 Named Slips: every slip kind catalogued with
-// a before/after specimen pair, an example slip sentence and the curator
-// whose signature it bears. The examples are real specimen states the
-// painters render, so the codex shows exactly what hunts hide.
+// a before/after specimen pair, an example slip sentence, the curator
+// whose signature it bears, and its subtlety/frequency ratings (subtlety
+// from the kind table, frequency from the tier favour weights, so the
+// bars read the real generator). The examples are real specimen states
+// the painters render, so the codex shows exactly what hunts hide.
 
-import { DIFF_KINDS, DIFF_LABELS } from './kinds.js';
+import { DIFF_KINDS, DIFF_LABELS, slipRatings, ratingBar } from './kinds.js';
 import { DIFF_TO_SUSPECT, SUSPECT_BY_ID } from './verdict.js';
 
 function specimen(kind, over = {}) {
@@ -43,10 +45,16 @@ export function codexEntries() {
   return DIFF_KINDS.map((k) => {
     const ex = EXAMPLES[k.id];
     const suspect = SUSPECT_BY_ID[DIFF_TO_SUSPECT[k.id]];
+    const ratings = slipRatings(k.id);
     return {
       id: k.id,
       name: k.name,
       subtle: k.subtle,
+      subtlety: ratings.subtlety,
+      frequency: ratings.frequency,
+      favourTiers: ratings.favourTiers,
+      subtletyBar: ratingBar(ratings.subtlety),
+      frequencyBar: ratingBar(ratings.frequency),
       tell: k.tell,
       label: DIFF_LABELS[k.id],
       slipExample: ex.slip,
@@ -69,4 +77,9 @@ export function subtleCodexEntries() {
 
 export function codexExample(kindId) {
   return codexEntries().find((e) => e.id === kindId) || null;
+}
+
+/** The subtlest slips first, for keepers studying the Master Keeper tier. */
+export function codexBySubtlety() {
+  return [...codexEntries()].sort((a, b) => b.subtlety - a.subtlety || b.frequency - a.frequency || a.name.localeCompare(b.name));
 }

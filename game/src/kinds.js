@@ -15,28 +15,31 @@ export const DIFF_TYPES = [
 ];
 
 // The codex catalogue: display name, whether the slip is a subtle one
-// (favoured on high tiers), and the one-line tell a keeper learns.
+// (favoured on high tiers), a 1–5 subtlety rating (how hard the slip is
+// to see at a glance) and the one-line tell a keeper learns. Subtle kinds
+// rate 3–5; bold kinds rate 1–2. Frequency is computed from the tier
+// favour table below, so the codex bars read the real generator weights.
 export const DIFF_KINDS = [
-  { id: 'vanish', name: 'Vanish', subtle: false, tell: 'a specimen is gone from the shifted pane' },
-  { id: 'duplicate', name: 'Duplicate', subtle: false, tell: 'a second copy appears where none stood' },
-  { id: 'recolor', name: 'Recolor', subtle: false, tell: 'a specimen wears a different colour entirely' },
-  { id: 'tint', name: 'Tint', subtle: true, tell: 'a warm or cool wash settles over one specimen' },
-  { id: 'resize', name: 'Resize', subtle: false, tell: 'a specimen shrinks or swells against its twin' },
-  { id: 'mirror', name: 'Mirror', subtle: false, tell: 'a specimen faces the other way, left for right' },
-  { id: 'flip', name: 'Flip', subtle: false, tell: 'a specimen hangs upside down on its stem' },
-  { id: 'move', name: 'Move', subtle: false, tell: 'a specimen has moved house across the pane' },
-  { id: 'swap', name: 'Swap', subtle: false, tell: 'two specimens have traded places' },
-  { id: 'count', name: 'Count', subtle: true, tell: 'petals, dots or stripes change number: 7\u21925' },
-  { id: 'detail', name: 'Detail', subtle: true, tell: 'a needle swings or label lines change count' },
-  { id: 'bloom', name: 'Bloom', subtle: false, tell: 'a closed bud opens a day early' },
-  { id: 'wilt', name: 'Wilt', subtle: true, tell: 'an open flower droops and dulls' },
-  { id: 'rotate', name: 'Rotate', subtle: false, tell: 'a specimen turns a quarter- or half-turn' },
-  { id: 'pattern', name: 'Pattern', subtle: true, tell: 'a surface is repainted plain, hatched or spotted' },
-  { id: 'phase', name: 'Phase', subtle: true, tell: 'the crescent phase beside a specimen shifts' },
-  { id: 'shadow', name: 'Shadow', subtle: true, tell: 'a cast shadow slides sideways' },
-  { id: 'glow', name: 'Glow', subtle: true, tell: 'a specimen gains or loses its lantern glow' },
-  { id: 'pair-break', name: 'Pair-Break', subtle: true, tell: 'twins that matched no longer match' },
-  { id: 'orbit', name: 'Orbit', subtle: true, tell: 'an orbiting mote crosses to the other side' },
+  { id: 'vanish', name: 'Vanish', subtle: false, subtlety: 1, tell: 'a specimen is gone from the shifted pane' },
+  { id: 'duplicate', name: 'Duplicate', subtle: false, subtlety: 1, tell: 'a second copy appears where none stood' },
+  { id: 'recolor', name: 'Recolor', subtle: false, subtlety: 2, tell: 'a specimen wears a different colour entirely' },
+  { id: 'tint', name: 'Tint', subtle: true, subtlety: 5, tell: 'a warm or cool wash settles over one specimen' },
+  { id: 'resize', name: 'Resize', subtle: false, subtlety: 2, tell: 'a specimen shrinks or swells against its twin' },
+  { id: 'mirror', name: 'Mirror', subtle: false, subtlety: 2, tell: 'a specimen faces the other way, left for right' },
+  { id: 'flip', name: 'Flip', subtle: false, subtlety: 1, tell: 'a specimen hangs upside down on its stem' },
+  { id: 'move', name: 'Move', subtle: false, subtlety: 2, tell: 'a specimen has moved house across the pane' },
+  { id: 'swap', name: 'Swap', subtle: false, subtlety: 2, tell: 'two specimens have traded places' },
+  { id: 'count', name: 'Count', subtle: true, subtlety: 4, tell: 'petals, dots or stripes change number: 7\u21925' },
+  { id: 'detail', name: 'Detail', subtle: true, subtlety: 4, tell: 'a needle swings or label lines change count' },
+  { id: 'bloom', name: 'Bloom', subtle: false, subtlety: 2, tell: 'a closed bud opens a day early' },
+  { id: 'wilt', name: 'Wilt', subtle: true, subtlety: 3, tell: 'an open flower droops and dulls' },
+  { id: 'rotate', name: 'Rotate', subtle: false, subtlety: 2, tell: 'a specimen turns a quarter- or half-turn' },
+  { id: 'pattern', name: 'Pattern', subtle: true, subtlety: 4, tell: 'a surface is repainted plain, hatched or spotted' },
+  { id: 'phase', name: 'Phase', subtle: true, subtlety: 5, tell: 'the crescent phase beside a specimen shifts' },
+  { id: 'shadow', name: 'Shadow', subtle: true, subtlety: 4, tell: 'a cast shadow slides sideways' },
+  { id: 'glow', name: 'Glow', subtle: true, subtlety: 3, tell: 'a specimen gains or loses its lantern glow' },
+  { id: 'pair-break', name: 'Pair-Break', subtle: true, subtlety: 4, tell: 'twins that matched no longer match' },
+  { id: 'orbit', name: 'Orbit', subtle: true, subtlety: 5, tell: 'an orbiting mote crosses to the other side' },
 ];
 export const DIFF_KIND_BY_ID = Object.fromEntries(DIFF_KINDS.map((k) => [k.id, k]));
 export const SUBTLE_KINDS = DIFF_KINDS.filter((k) => k.subtle).map((k) => k.id);
@@ -51,14 +54,14 @@ export const DIFF_LABELS = {
 };
 
 // PATTERN repaints a specimen's surface (plain / hatched / spotted).
-export const PATTERN_KINDS = ['mushroom', 'bee', 'butterfly', 'monstera', 'cactus', 'pot', 'basket', 'lantern', 'seedjar', 'book', 'label', 'bell', 'koi', 'frog', 'hygrometer'];
+export const PATTERN_KINDS = ['mushroom', 'bee', 'butterfly', 'monstera', 'cactus', 'pot', 'basket', 'lantern', 'seedjar', 'book', 'label', 'bell', 'koi', 'frog', 'hygrometer', 'crystal', 'hourglass', 'anemone'];
 export const PATTERN_NAMES = ['plain', 'hatched', 'spotted'];
 
 // COUNT changes a countable detail; DETAIL changes a readable one.
 export const COUNT_DETAILS = ['petals', 'dots', 'spines', 'stripes'];
 export const READ_DETAILS = ['needle', 'lines'];
-export const PHASE_KINDS = ['hygrometer', 'lantern', 'droplet', 'bell', 'mushroom'];
-export const GLOW_KINDS = ['lantern', 'droplet', 'mushroom', 'bell', 'orchid', 'lily', 'lotus', 'butterfly'];
+export const PHASE_KINDS = ['hygrometer', 'lantern', 'droplet', 'bell', 'mushroom', 'crystal', 'hourglass'];
+export const GLOW_KINDS = ['lantern', 'droplet', 'mushroom', 'bell', 'orchid', 'lily', 'lotus', 'butterfly', 'crystal', 'starflower', 'anemone'];
 
 export function detailRange(kind) {
   const d = KINDS[kind].detail;
@@ -87,6 +90,32 @@ export function eligibleFor(type, obj) {
     case 'pair-break': return true; // huntState also requires a same-kind twin
     default: return true; // vanish, duplicate, resize, move, swap, shadow, orbit
   }
+}
+
+// How many of the six tiers favour a kind with extra cycle copies:
+// tierParams favours SUBTLE_KINDS.slice(0, tier.subtle), tiers favour
+// 0,1,2,3,4,5 subtle kinds, so the first subtle kind is favoured on five
+// tiers, the second on four, and so on. Frequency bars read this table.
+export function favourTiers(kindId) {
+  const idx = SUBTLE_KINDS.indexOf(kindId);
+  if (idx < 0) return 0;
+  return Math.max(0, 5 - idx);
+}
+/** Codex ratings for one kind: subtlety 1–5, frequency 1–5 from favours. */
+export function slipRatings(kindId) {
+  const kind = DIFF_KIND_BY_ID[kindId];
+  if (!kind) return null;
+  const favours = favourTiers(kindId);
+  return {
+    subtlety: kind.subtlety,
+    frequency: favours === 0 ? 2 : Math.min(5, 2 + favours),
+    favourTiers: favours,
+    subtle: kind.subtle,
+  };
+}
+export function ratingBar(rating) {
+  const n = Math.max(0, Math.min(5, Math.round(rating)));
+  return '\u25AE'.repeat(n) + '\u25AF'.repeat(5 - n);
 }
 
 const DETAIL_WORDS = { petals: 'petals', dots: 'dots', spines: 'spines', stripes: 'stripes', needle: 'needle', lines: 'label lines' };

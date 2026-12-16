@@ -1,8 +1,9 @@
-// specimens.js — the 32 specimen kinds that populate the twin panes.
+// specimens.js — the 36 specimen kinds that populate the twin panes.
 // `flower` kinds can bloom and wilt, `detail` kinds carry a countable or
 // readable detail (petals, dots, a hygrometer needle, label lines),
 // `flip` kinds are asymmetric enough for a mirror difference, and
-// `living` kinds animate with a phase shared by both panels.
+// `living` kinds animate with a phase shared by both panels. The Twilight
+// Wing adds four kinds of its own: starflower, crystal, anemone, hourglass.
 
 export const KINDS = {
   orchid:      { flower: true,  detail: 'petals', colors: ['#e86aa8', '#f4f0e6', '#b565d8', '#f2a65a'] },
@@ -37,6 +38,10 @@ export const KINDS = {
   stone:       { colors: ['#9aa5a1', '#b8beb9', '#8a938e', '#c9cdc9'] },
   bell:        { colors: ['#c9a227', '#e8b04b', '#b08968', '#f2c14e'] },
   droplet:     { living: 'drip', colors: ['#7fc8e8', '#a8d8ea', '#5ba8c9', '#cfeef8'] },
+  starflower:  { flower: true,  detail: 'petals', colors: ['#b565d8', '#7fc8e8', '#f2a7c3', '#c9d4f2'] },
+  crystal:     { flip: true, detail: 'dots', colors: ['#a8d8ea', '#c9a7eb', '#7fe8c9', '#f2a7c3'] },
+  anemone:     { living: 'sway', detail: 'dots', colors: ['#f28c6a', '#e86aa8', '#b565d8', '#f2c14e'] },
+  hourglass:   { flip: true, detail: 'lines', colors: ['#c9a227', '#f2c14e', '#8a5a3b', '#e8b04b'] },
 };
 export const KIND_IDS = Object.keys(KINDS);
 export const FLOWER_KINDS = KIND_IDS.filter((k) => KINDS[k].flower);
@@ -52,7 +57,8 @@ export const KIND_NAMES = {
   hygrometer: 'hygrometer', sprayer: 'sprayer', trowel: 'trowel', basket: 'basket',
   book: 'herbarium book', koi: 'koi', frog: 'frog', butterfly: 'butterfly',
   dragonfly: 'dragonfly', bee: 'bee', snail: 'snail', stone: 'stone', bell: 'bell',
-  droplet: 'droplet',
+  droplet: 'droplet', starflower: 'starflower', crystal: 'crystal',
+  anemone: 'anemone', hourglass: 'hourglass',
 };
 export function kindName(kind) {
   return KIND_NAMES[kind] || kind;
@@ -73,7 +79,8 @@ export const COLOR_NAMES = {
   '#b08968': 'tan', '#6c757d': 'slate', '#7d3c4a': 'wine', '#2e5a6b': 'deep teal',
   '#5b6b3a': 'moss', '#4a7dd8': 'blue', '#4a9dd8': 'sky blue', '#b8beb9': 'pale grey',
   '#8a938e': 'stone grey', '#c9cdc9': 'silver grey', '#7fc8e8': 'sky', '#a8d8ea': 'pale sky',
-  '#5ba8c9': 'rain blue', '#cfeef8': 'ice',
+  '#5ba8c9': 'rain blue', '#cfeef8': 'ice', '#c9d4f2': 'moonlight',
+  '#7fe8c9': 'aurora mint', '#f28c6a': 'coral',
 };
 export function colorName(hex) {
   return COLOR_NAMES[hex] || 'another colour';
@@ -85,6 +92,17 @@ export function specimenColorName(obj) {
 export const LIVING_KINDS = KIND_IDS.filter((k) => KINDS[k].living);
 export function isLivingKind(kind) {
   return !!KINDS[kind]?.living;
+}
+// The Twilight Wing's own four kinds, counted for the Almanac and gallery.
+export const TWILIGHT_SPECIMEN_KINDS = ['starflower', 'crystal', 'anemone', 'hourglass'];
+export function specimenCatalogue() {
+  return {
+    kinds: KIND_IDS.length,
+    flowers: FLOWER_KINDS.length,
+    detailed: DETAIL_KINDS.length,
+    living: LIVING_KINDS.length,
+    twilight: TWILIGHT_SPECIMEN_KINDS.filter((k) => KINDS[k]).length,
+  };
 }
 export function specimenSummary(kind) {
   const k = KINDS[kind];

@@ -1,7 +1,8 @@
 // modes.js — the eight ways to hunt: Campaign, Mastery, Zen, Daily,
 // Timed Blitz, Endless, Dusk Patrol and Fuse Hunt. Seeded variants give
-// every scene/tier twelve genuinely different hunts (864 in all), each
-// solver-verified; the campaign walks variant 0 of each cell.
+// every scene/tier twelve genuinely different hunts (1,152 in all across
+// 16 glasshouses), each solver-verified; the campaign walks variant 0 of
+// each cell, and every seeded hunt carries its catalogue number.
 
 import { hashSeed, rngFrom, clamp } from './seededRng.js';
 import { SCENES } from './scenes.js';
@@ -13,9 +14,28 @@ export function huntLevel(scene, tier, variant) {
   return makeLevel(scene, tier, huntSeed(scene, tier, variant));
 }
 /** Honest catalogue numbers, computed from the tier table itself. */
-export const HUNTS_TOTAL = SCENES.length * TIERS.length * VARIANTS_PER_CELL; // 864
-export const DIFFS_TOTAL = SCENES.length * VARIANTS_PER_CELL * TIERS.reduce((a, t) => a + t.diffs, 0); // 5760
+export const HUNTS_TOTAL = SCENES.length * TIERS.length * VARIANTS_PER_CELL; // 1152
+export const DIFFS_TOTAL = SCENES.length * VARIANTS_PER_CELL * TIERS.reduce((a, t) => a + t.diffs, 0); // 7680
 export const HUNTS_PER_SCENE = TIERS.length * VARIANTS_PER_CELL; // 72
+
+/** Catalogue number of a seeded hunt: 1..1152, scene-major, then tier, then variant. */
+export function huntNumber(scene, tier, variant) {
+  return scene * HUNTS_PER_SCENE + tier * VARIANTS_PER_CELL + variant + 1;
+}
+export function huntNumberLabel(scene, tier, variant) {
+  return `Hunt #${huntNumber(scene, tier, variant).toLocaleString('en-US')} of ${HUNTS_TOTAL.toLocaleString('en-US')}`;
+}
+/** The seeded variant a mode plays in a cell, or null for run-seeded modes. */
+export function variantForMode(mode) {
+  if (mode === 'campaign') return 0;
+  if (mode === 'mastery') return 1;
+  if (mode === 'zen') return 2;
+  return null;
+}
+export function huntLabelForMode(mode, scene, tier) {
+  const variant = variantForMode(mode);
+  return variant === null ? null : huntNumberLabel(scene, tier, variant);
+}
 
 export const campaignSeed = (scene, tier) => huntSeed(scene, tier, 0);
 export const masterySeed = (scene, tier) => huntSeed(scene, tier, 1);
@@ -24,7 +44,7 @@ export const masteryLevel = (scene, tier) => huntLevel(scene, tier, 1);
 export const zenLevel = (scene, tier) => huntLevel(scene, tier, 2);
 
 export const MODES = [
-  { id: 'campaign', name: 'Campaign: The Case', blurb: '864 seeded hunts \u00B7 verdicts' },
+  { id: 'campaign', name: 'Campaign: The Case', blurb: '1,152 seeded hunts \u00B7 verdicts' },
   { id: 'fuse', name: 'Fuse Hunt', blurb: 'lantern oil burns \u00B7 partial verdicts' },
   { id: 'blitz', name: 'Timed Blitz', blurb: '120s \u00B7 leaderboard' },
   { id: 'patrol', name: 'Dusk Patrol', blurb: 'night pairs \u00B7 lantern' },
@@ -72,7 +92,7 @@ export function fuseLevel(runSeed, n) {
 export const PATROL_TIME = 90;
 export const PATROL_MAX_RADIUS = 270;
 export const PATROL_MIN_RADIUS = 115;
-export const PATROL_SCENES = [10, 9]; // Night Herbarium, Moon Garden
+export const PATROL_SCENES = [10, 9, 15, 12]; // Night Herbarium, Moon Garden, Dusk Observatory, Aurora Canopy
 export function patrolRadius(elapsedSec, totalSec = PATROL_TIME) {
   const t = clamp(elapsedSec / Math.max(1, totalSec), 0, 1);
   return Math.round(PATROL_MAX_RADIUS - (PATROL_MAX_RADIUS - PATROL_MIN_RADIUS) * t);

@@ -67,7 +67,14 @@ function generateObjects(sceneIdx, rng, tier) {
   for (let i = 0; i < 6; i++) kindPlan.push(pick(DETAIL_KINDS));
   for (let i = 0; i < 6; i++) kindPlan.push(pick(FLIP_KINDS));
   for (let i = 0; i < 6; i++) kindPlan.push(pick(PATTERN_KINDS));
-  for (let i = 0; i < 3; i++) kindPlan.push(pick(['hygrometer', 'lantern', 'droplet', 'bell']));
+  for (let i = 0; i < 3; i++) kindPlan.push(pick(['hygrometer', 'lantern', 'droplet', 'bell', 'crystal', 'hourglass']));
+  // Twilight scenes guarantee their own specimens a place in every pane,
+  // so the new painters are exercised hunt after hunt, not by luck.
+  if (sceneIdx >= 12) {
+    for (const k of scene.kinds.filter((kind) => ['starflower', 'crystal', 'anemone', 'hourglass'].includes(kind))) {
+      kindPlan.push(k, k);
+    }
+  }
   // A guaranteed twin pair per pane, so pair-break always has a home.
   kindPlan.push('tulip', 'tulip', 'bee', 'bee');
   while (kindPlan.length < positions.length) kindPlan.push(pick(scene.kinds));
@@ -322,6 +329,14 @@ export function diffKindCounts(level) {
   const counts = {};
   for (const d of level.diffs) counts[d.type] = (counts[d.type] || 0) + 1;
   return counts;
+}
+
+/** Distinct specimen kinds present in a hunt's panes, for roster checks. */
+export function kindsInLevel(level) {
+  return [...new Set(level.left.map((o) => o.kind))];
+}
+export function twilightKindsInLevel(level) {
+  return kindsInLevel(level).filter((k) => ['starflower', 'crystal', 'anemone', 'hourglass'].includes(k));
 }
 
 export function levelSignature(level) {

@@ -1,14 +1,18 @@
 // save.js — versioned saves, the Specimen Journal and result recording.
-// Saves are v4; a v3 or v2 save migrates through sanitizeSave with every
-// star, streak and setting intact. Junk data degrades safely to defaults
-// and every value clamps, so a corrupted save can never break a hunt.
+// Saves are v5 (16 glasshouses, 96 campaign cells); a v4, v3 or v2 save
+// migrates through sanitizeSave with every star, streak and setting
+// intact, and Twilight Wing progress simply starts empty. Junk data
+// degrades safely to defaults and every value clamps, so a corrupted
+// save can never break a hunt.
 
 import { SCENES } from './scenes.js';
 import { TIERS } from './huntState.js';
 import { SUSPECT_BY_ID } from './verdict.js';
 import { clamp } from './seededRng.js';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
+export const MAX_STARS = SCENES.length * TIERS.length * 3; // 288
+export const CAMPAIGN_CELLS = SCENES.length * TIERS.length; // 96
 export function defaultSave() {
   return {
     version: SAVE_VERSION,
@@ -64,7 +68,7 @@ export function sanitizeSave(raw) {
     }
   }
   if (Array.isArray(raw.album)) {
-    save.album = [...new Set(raw.album.filter((k) => typeof k === 'string' && /^\d{1,2}-\d$/.test(k)))].slice(0, 72);
+    save.album = [...new Set(raw.album.filter((k) => typeof k === 'string' && /^\d{1,2}-\d$/.test(k)))].slice(0, CAMPAIGN_CELLS);
   }
   if (isObj(raw.mystery)) {
     for (const [k, v] of Object.entries(raw.mystery)) {
@@ -122,6 +126,15 @@ export function recordResult(save, sceneIdx, score, levelKey) {
 export function recordFuseBest(save, total) {
   save.fuseBest = Math.max(save.fuseBest || 0, Math.max(0, Math.floor(total)));
   return save.fuseBest;
+}
+
+/** True when a raw save predates the current version and will migrate. */
+export function needsMigration(raw) {
+  return isObj(raw) && Number.isFinite(raw.version) && raw.version < SAVE_VERSION;
+}
+/** Stars still to earn across all 16 glasshouses. */
+export function starsRemaining(save) {
+  return Math.max(0, MAX_STARS - totalStars(save));
 }
 
 export function accuracyOf(save, sceneIdx) {

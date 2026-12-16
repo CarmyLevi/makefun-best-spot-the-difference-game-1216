@@ -15,9 +15,9 @@ const PANEL_RECT = [
   { x: 18, y: 112, w: 587, h: 440 },
   { x: 675, y: 112, w: 587, h: 440 },
 ];
-const TITLE_LINE = '12 glasshouses \u00B7 864 seeded hunts \u00B7 20 named slips \u00B7 8 modes \u00B7 fuse-timer verdicts';
-const SAVE_KEY = 'lumen-botanica-save-v4';
-const SAVE_KEYS_OLD = ['lumen-botanica-save-v3', 'lumen-botanica-save-v2'];
+const TITLE_LINE = '16 glasshouses \u00B7 1,152 seeded hunts \u00B7 20 named slips \u00B7 8 modes \u00B7 fuse-timer verdicts';
+const SAVE_KEY = 'lumen-botanica-save-v5';
+const SAVE_KEYS_OLD = ['lumen-botanica-save-v4', 'lumen-botanica-save-v3', 'lumen-botanica-save-v2'];
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -456,10 +456,11 @@ function drawMenu() {
   });
   const js = M.journalState(save);
   const ms = M.mysteryState(save);
-  text(`The Swapped Specimens: ${ms.closed}/${ms.total} verdicts right \u00B7 Journal ${js.entries.filter((e) => e.unlocked).length}/12 \u00B7 Tools: ${js.tools.hintSlot ? '+1 hint slot' : 'hint slot locked'} \u00B7 ${js.tools.wideMagnifier ? 'wide loupe' : 'loupe locked'} \u00B7 ${js.tools.compass ? 'quadrant compass' : 'compass locked'}`, W / 2, 638, 15, 'rgba(247,242,226,0.8)', 'center');
+  text(`The Swapped Specimens: ${ms.closed}/${ms.total} verdicts right \u00B7 Journal ${js.entries.filter((e) => e.unlocked).length}/${M.SCENES.length} \u00B7 Tools: ${js.tools.hintSlot ? '+1 hint slot' : 'hint slot locked'} \u00B7 ${js.tools.wideMagnifier ? 'wide loupe' : 'loupe locked'} \u00B7 ${js.tools.compass ? 'quadrant compass' : 'compass locked'}`, W / 2, 638, 15, 'rgba(247,242,226,0.8)', 'center');
   text('Fair by construction: exact slip counts, no overlaps, royal hit radius, hints never point at the last one, every verdict deducible from the ledger.', W / 2, 666, 14, 'rgba(247,242,226,0.55)', 'center');
   text(M.galleryTotalsLine(), W / 2, 694, 14.5, '#e8b04b', 'center', 'sans-serif', 'bold');
-  if (S.message && now() < S.messageUntil) text(S.message, W / 2, 728, 17, '#f7e08b', 'center', 'sans-serif', 'bold');
+  text(`Keeper\u2019s Almanac: ${M.almanacLine()} \u00B7 ${M.almanacData().specimenKinds} specimen kinds`, W / 2, 718, 13, 'rgba(247,242,226,0.65)', 'center');
+  if (S.message && now() < S.messageUntil) text(S.message, W / 2, 748, 17, '#f7e08b', 'center', 'sans-serif', 'bold');
 }
 
 // ------------------------------------------------------------------ campaign map & journal
@@ -511,17 +512,18 @@ function drawCampaign() {
   drawBackground();
   drawHeader(false);
   const mastery = S.mapMode === 'mastery';
-  text(mastery ? 'Mastery — same scenes, fresh shifts' : 'The Swapped Specimens — 12 chapters \u00D7 6 tiers \u00D7 12 seeded variants', 24, 96, 19, '#f7f2e2', 'left', 'sans-serif', 'bold');
+  text(mastery ? 'Mastery — same scenes, fresh shifts' : 'The Swapped Specimens — 16 chapters \u00D7 6 tiers \u00D7 12 seeded variants = 1,152 hunts', 24, 96, 19, '#f7f2e2', 'left', 'sans-serif', 'bold');
   button(W - 180, 78, 156, 44, 'Menu', () => go('menu'), { size: 16 });
   button(W - 348, 78, 156, 44, 'Gallery', () => go('gallery'), { size: 16 });
 
-  const gx = 24, gy = 128, cw = 88, ch = 52;
+  const gx = 24, gy = 128, cw = 68, ch = 52;
   const ms = M.mysteryState(save);
   M.SCENES.forEach((scene, s) => {
     const chap = ms.chapters[s];
-    text(`Ch.${s + 1} ${scene.name.split(' ')[0]}`, gx + s * (cw + 6) + cw / 2, gy + 6 * ch + 16, 11.5, 'rgba(247,242,226,0.85)', 'center', 'sans-serif', 'bold');
-    text(scene.name.split(' ').slice(1).join(' ') || '', gx + s * (cw + 6) + cw / 2, gy + 6 * ch + 31, 11, 'rgba(247,242,226,0.7)', 'center');
-    text(chap.solved ? '\u2713 case closed' : `${chap.right}/6 verdicts`, gx + s * (cw + 6) + cw / 2, gy + 6 * ch + 46, 10.5, chap.solved ? '#7fb069' : '#e8b04b', 'center');
+    text(`Ch.${s + 1}`, gx + s * (cw + 6) + cw / 2, gy + 6 * ch + 14, 11, 'rgba(247,242,226,0.85)', 'center', 'sans-serif', 'bold');
+    text(scene.name.split(' ')[0], gx + s * (cw + 6) + cw / 2, gy + 6 * ch + 28, 10.5, 'rgba(247,242,226,0.85)', 'center', 'sans-serif', 'bold');
+    text(scene.name.split(' ').slice(1).join(' ') || '', gx + s * (cw + 6) + cw / 2, gy + 6 * ch + 41, 9.5, 'rgba(247,242,226,0.7)', 'center');
+    text(chap.solved ? '\u2713 closed' : `${chap.right}/6 right`, gx + s * (cw + 6) + cw / 2, gy + 6 * ch + 54, 9.5, chap.solved ? '#7fb069' : '#e8b04b', 'center');
     for (let t = 0; t < 6; t++) {
       const x = gx + s * (cw + 6), y = gy + (5 - t) * ch;
       const stars = save.stars[`${s}-${t}`] || 0;
@@ -531,8 +533,8 @@ function drawCampaign() {
       ctx.fill();
       ctx.strokeStyle = 'rgba(247,242,226,0.35)'; ctx.lineWidth = 1.2; ctx.stroke();
       const filed = save.mystery[`${s}-${t}`];
-      text(locked ? '\u{1F512}' : `T${t + 1} \u00B7 ${M.TIERS[t].diffs}${filed ? (filed.correct ? ' \u2713' : ' \u2717') : ''}`, x + cw / 2, y + 16, 12.5, locked ? 'rgba(247,242,226,0.4)' : filed ? (filed.correct ? '#7fb069' : '#e88') : '#f7f2e2', 'center', 'sans-serif', 'bold');
-      text(stars ? '\u2605'.repeat(stars) + '\u2606'.repeat(3 - stars) : locked ? '' : 'play', x + cw / 2, y + 34, 13, '#f2c14e', 'center');
+      text(locked ? '\u{1F512}' : `T${t + 1} \u00B7 ${M.TIERS[t].diffs}${filed ? (filed.correct ? ' \u2713' : ' \u2717') : ''}`, x + cw / 2, y + 16, 11, locked ? 'rgba(247,242,226,0.4)' : filed ? (filed.correct ? '#7fb069' : '#e88') : '#f7f2e2', 'center', 'sans-serif', 'bold');
+      text(stars ? '\u2605'.repeat(stars) + '\u2606'.repeat(3 - stars) : locked ? '' : 'play', x + cw / 2, y + 34, 11.5, '#f2c14e', 'center');
       if (!locked) S.regions.push({ x, y, w: cw, h: ch - 6, action: () => startRun(mastery ? 'mastery' : 'campaign', { scene: s, tier: t }) });
     }
   });
@@ -553,19 +555,19 @@ function drawCampaign() {
     text(`${on ? '\u2713' : '\u{1F512}'} ${label}`, 398, y + 18, 14.5, '#f7f2e2', 'left', 'sans-serif', 'bold');
     text(on ? 'active' : need, 624, y + 18, 12.5, 'rgba(247,242,226,0.6)', 'right');
   });
-  text(`\u2605 ${js.total} / 216 stars \u00B7 verdicts ${ms.closed}/${ms.total} right`, 386, 714, 15, '#cfe8c9', 'left', 'sans-serif', 'bold');
+  text(`\u2605 ${js.total} / ${M.MAX_STARS} stars \u00B7 verdicts ${ms.closed}/${ms.total} right`, 386, 714, 15, '#cfe8c9', 'left', 'sans-serif', 'bold');
   text('3\u2605 = at most 1 miss, no hints \u00B7 verdict +300 / \u2212100 \u00B7 partial +150 / \u221250', 386, 738, 12.5, 'rgba(247,242,226,0.6)', 'left');
 
   text('Specimen Journal — 6 stars in a scene unlocks its entry', 680, 546, 16, '#e8b04b', 'left', 'sans-serif', 'bold');
   js.entries.forEach((e, i) => {
-    const x = 680 + (i % 6) * 97, y = 562 + Math.floor(i / 6) * 88;
-    rr(x, y, 89, 78, 8);
+    const x = 680 + (i % 8) * 72, y = 562 + Math.floor(i / 8) * 88;
+    rr(x, y, 65, 78, 8);
     ctx.fillStyle = e.unlocked ? 'rgba(247,242,226,0.14)' : 'rgba(247,242,226,0.05)'; ctx.fill();
     ctx.strokeStyle = e.unlocked ? '#c9a227' : 'rgba(247,242,226,0.25)'; ctx.lineWidth = 1.4; ctx.stroke();
-    text(e.unlocked ? '\u{1F33F}' : '\u{1F512}', x + 44, y + 22, 18, '#f7f2e2', 'center');
-    text(e.name.split(' ')[0], x + 44, y + 46, 11, '#f7f2e2', 'center', 'sans-serif', 'bold');
-    text(e.unlocked ? e.latin.split(' ')[0] : `${e.stars}/6 \u2605`, x + 44, y + 62, 10.5, 'rgba(247,242,226,0.65)', 'center');
-    S.regions.push({ x, y, w: 89, h: 78, action: () => { S.journalDetail = e; } });
+    text(e.unlocked ? '\u{1F33F}' : '\u{1F512}', x + 32, y + 22, 17, '#f7f2e2', 'center');
+    text(e.name.split(' ')[0], x + 32, y + 46, 9.5, '#f7f2e2', 'center', 'sans-serif', 'bold');
+    text(e.unlocked ? e.latin.split(' ')[0] : `${e.stars}/6 \u2605`, x + 32, y + 62, 9, 'rgba(247,242,226,0.65)', 'center');
+    S.regions.push({ x, y, w: 65, h: 78, action: () => { S.journalDetail = e; } });
   });
   if (S.journalDetail) {
     const e = S.journalDetail;
@@ -629,18 +631,18 @@ function drawDaily() {
   text('Accuracy by scene', 920, 300, 17, '#e8b04b', 'left', 'sans-serif', 'bold');
   M.SCENES.forEach((scene, i) => {
     const acc = M.accuracyOf(save, i);
-    const y = 326 + i * 26;
-    text(scene.name, 920, y, 12.5, 'rgba(247,242,226,0.85)', 'left');
-    rr(1086, y - 6, 104, 11, 6);
+    const y = 322 + i * 20;
+    text(scene.name, 920, y, 11, 'rgba(247,242,226,0.85)', 'left');
+    rr(1086, y - 5, 104, 10, 5);
     ctx.fillStyle = 'rgba(247,242,226,0.1)'; ctx.fill();
-    if (acc !== null) { rr(1086, y - 6, 104 * acc, 11, 6); ctx.fillStyle = '#7fb069'; ctx.fill(); }
-    text(acc === null ? '—' : `${Math.round(acc * 100)}%`, 1252, y, 12, '#cfe8c9', 'right');
+    if (acc !== null) { rr(1086, y - 5, 104 * acc, 10, 5); ctx.fillStyle = '#7fb069'; ctx.fill(); }
+    text(acc === null ? '—' : `${Math.round(acc * 100)}%`, 1252, y, 11, '#cfe8c9', 'right');
   });
   const js = M.journalState(save);
   const msDaily = M.mysteryState(save);
   const cards = [
     [`\u2605 ${js.total}`, 'stars earned'],
-    [`${js.entries.filter((e) => e.unlocked).length}/12`, 'journal entries'],
+    [`${js.entries.filter((e) => e.unlocked).length}/${M.SCENES.length}`, 'journal entries'],
     [`${msDaily.closed}/${msDaily.total}`, 'verdicts right'],
     [`${js.restorationStage}/6`, 'glasshouse restored'],
   ];
@@ -726,7 +728,8 @@ function drawPlay(t) {
   text(run.mode === 'campaign' || run.mode === 'mastery'
     ? `Ch.${chap.n} ${chap.title} \u00B7 ${scene.name} \u00B7 ${M.TIERS[run.tier].name} tier`
     : `${scene.name} \u00B7 ${run.mode === 'patrol' ? `Dusk Patrol pair ${run.levelIndex + 1}` : run.mode === 'fuse' ? `Fuse Hunt pair ${run.levelIndex + 1}` : run.mode}`, 24, 76, 14.5, '#e8b04b', 'left');
-  text(`Seed ${run.level.seed}`, 24, 94, 10.5, 'rgba(247,242,226,0.45)', 'left');
+  const huntLabel = M.huntLabelForMode(run.mode, run.scene, run.tier);
+  text(huntLabel ? `${huntLabel} \u00B7 Seed ${run.level.seed}` : `Seed ${run.level.seed}`, 24, 94, 11, 'rgba(247,242,226,0.6)', 'left', 'sans-serif', 'bold');
   rr(W / 2 - 120, 10, 240, 78, 14);
   ctx.fillStyle = 'rgba(201,162,39,0.22)'; ctx.fill();
   ctx.strokeStyle = '#c9a227'; ctx.lineWidth = 2.2; ctx.stroke();
@@ -830,9 +833,9 @@ function drawPlay(t) {
     rr(x, ly + 6, 242, 64, 9);
     ctx.fillStyle = 'rgba(12,39,24,0.88)'; ctx.fill();
     ctx.strokeStyle = e.color; ctx.lineWidth = 2; ctx.stroke();
-    text(`${e.icon} #${e.n} ${M.DIFF_KIND_BY_ID[e.type].name}`, x + 12, ly + 20, 12, e.color, 'left', 'sans-serif', 'bold');
-    wrapText(`\u201C${e.slip}\u201D`, x + 12, ly + 38, 218, 12.5, '#f7f2e2', 15, 'left', 'bold');
-    text(`\u2192 ${e.suspectName}`, x + 12, ly + 62, 11, 'rgba(247,242,226,0.7)', 'left');
+    text(`${e.icon} #${e.n} ${M.DIFF_KIND_BY_ID[e.type].name}`, x + 12, ly + 19, 12, e.color, 'left', 'sans-serif', 'bold');
+    wrapText(`\u201C${e.slip}\u201D`, x + 12, ly + 35, 218, 12.5, '#f7f2e2', 14, 'left', 'bold');
+    text(`\u2192 ${e.suspectName}`, x + 12, ly + 63, 11, 'rgba(247,242,226,0.7)', 'left');
   });
   if (!entries.length) text('Each difference you spot is filed here as a named slip — \u201Ctulip turned pink\u201D, \u201Csunflower petals: 7\u21925\u201D — signed by its curator.', 252, ly + 44, 13.5, 'rgba(247,242,226,0.65)', 'left');
   if (entries.length > 4) text(`+${entries.length - 4} earlier slips filed in the journal`, 252, ly + 80, 10.5, 'rgba(247,242,226,0.5)', 'left');
@@ -892,9 +895,9 @@ function drawVerdict() {
     rr(x, y, 222, 58, 9);
     ctx.fillStyle = 'rgba(247,242,226,0.08)'; ctx.fill();
     ctx.strokeStyle = e.color; ctx.lineWidth = 2; ctx.stroke();
-    text(`${e.icon} #${e.n} ${M.DIFF_KIND_BY_ID[e.type].name}`, x + 12, y + 15, 12, e.color, 'left', 'sans-serif', 'bold');
-    wrapText(`\u201C${e.slip}\u201D`, x + 12, y + 33, 198, 12, '#f7f2e2', 14, 'left', 'bold');
-    text(`\u2192 ${e.suspectName}`, x + 12, y + 50, 10.5, 'rgba(247,242,226,0.65)', 'left');
+    text(`${e.icon} #${e.n} ${M.DIFF_KIND_BY_ID[e.type].name}`, x + 12, y + 14, 12, e.color, 'left', 'sans-serif', 'bold');
+    wrapText(`\u201C${e.slip}\u201D`, x + 12, y + 27, 198, 12, '#f7f2e2', 12, 'left', 'bold');
+    text(`\u2192 ${e.suspectName}`, x + 12, y + 53, 10.5, 'rgba(247,242,226,0.65)', 'left');
   });
 
   const sy = entries.length > 5 ? 416 : 350;
@@ -1008,7 +1011,7 @@ function drawResults() {
 const ONBOARDING = [
   ['1. Two panes, one swapper', 'Someone on the curator staff is swapping specimens between the twin panes. Click or tap a difference on EITHER pane — a tulip turned pink, petals 7\u21925, a shadow slid sideways. The Codex catalogues all 20 named slips.'],
   ['2. File slips, beat the fuse', 'Each find files a named slip in the Evidence Ledger, signed by its curator. The lantern-oil fuse burns while you hunt: clear the pair for a fuse bonus, or run dry and deliver a partial verdict on the slips you hold. Hints glow, then ring, and never point at the last difference.'],
-  ['3. Stars grow the glasshouse', 'Finish hunts to earn stars across 864 seeded hunts in 12 glasshouses. Stars press specimens into your Journal, restore the glasshouse pane by pane, and unlock permanent tools. 3 stars = at most one miss, no hints.'],
+  ['3. Stars grow the glasshouse', 'Finish hunts to earn stars across 1,152 seeded hunts in 16 glasshouses — every hunt numbered in the Keeper\u2019s Almanac. Stars press specimens into your Journal, restore the glasshouse pane by pane, and unlock permanent tools. 3 stars = at most one miss, no hints.'],
 ];
 function drawOnboarding() {
   ctx.fillStyle = 'rgba(8,26,16,0.82)'; ctx.fillRect(0, 0, W, H);
@@ -1145,16 +1148,24 @@ function stagedSave() {
   s.mystery['10-0'] = { accused: 'tomas', correct: true };
   s.mystery['10-1'] = { accused: 'tomas', correct: true };
   s.mystery['10-2'] = { accused: 'mira', correct: true };
+  // Twilight Wing progress, so the gallery's fourth row reads as played.
+  s.stars['12-0'] = 3; s.stars['12-1'] = 3; s.stars['12-2'] = 2;
+  s.stars['13-0'] = 3; s.stars['13-1'] = 2;
+  s.stars['14-0'] = 2;
+  s.mystery['12-0'] = { accused: 'ines', correct: true };
+  s.mystery['12-1'] = { accused: 'mira', correct: true };
+  s.mystery['13-0'] = { accused: 'vera', correct: true };
   s.settings.onboarded = true;
   return s;
 }
 
 function stageShot() {
   if (SHOT === 'cover') {
-    // Master Keeper tier, mid-hunt: five slips filed as named sentences,
-    // five still hiding, the lantern fuse at 0:32 and shrinking.
+    // Master Keeper tier in the Dusk Observatory (Hunt #1,141 of 1,152),
+    // mid-hunt: five slips filed as named sentences, five still hiding,
+    // the lantern fuse at 0:32 and shrinking, Twilight specimens in frame.
     save = stagedSave();
-    S.run = newRun('campaign', { scene: 0, tier: 5, runSeed: 'shot-cover' });
+    S.run = newRun('campaign', { scene: 15, tier: 5, runSeed: 'shot-cover' });
     S.screen = 'play';
     S.run.level.diffs.slice(0, 5).forEach((d) => { S.run.found.add(d.id); S.run.foundOrder.push(d.id); M.applyFind(S.run.score); });
     S.run.elapsed = 43;

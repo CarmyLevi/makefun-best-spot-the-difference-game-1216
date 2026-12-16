@@ -24,6 +24,12 @@ export const DIFF_TO_SUSPECT = {
   swap: 'otto', move: 'otto', vanish: 'otto', 'pair-break': 'otto',
   bloom: 'ines', wilt: 'ines', duplicate: 'ines', shadow: 'ines',
 };
+/** One-line case progress for headers: right calls out of all 96 cells. */
+export function caseFileLine(save) {
+  const ms = mysteryState(save);
+  return `${ms.closed}/${ms.total} verdicts right`;
+}
+
 export function signatureLine(suspectId) {
   const s = SUSPECT_BY_ID[suspectId];
   return s ? `${s.icon} ${s.name} signs: ${suspectKinds(suspectId).join(', ')}` : '';
@@ -78,5 +84,6 @@ export function mysteryState(save) {
     }
     return { scene: i, name: s.name, title: CHAPTERS[i].title, filed, right, solved: right >= 4 };
   });
-  return { filed: entries.length, closed, total: SCENES.length * TIERS.length, chapters, caseClosed: closed >= 60 };
+  const total = SCENES.length * TIERS.length;
+  return { filed: entries.length, closed, total, chapters, caseClosed: closed >= Math.ceil(total * 5 / 6) };
 }

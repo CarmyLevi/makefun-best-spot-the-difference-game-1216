@@ -1,6 +1,8 @@
 // specimenPainters.js — every specimen drawn from canvas primitives.
-// No image assets: each of the 32 kinds is painted by its own painter, so
+// No image assets: each of the 36 kinds is painted by its own painter, so
 // every difference the model registers is exactly what the player sees.
+// The Twilight painters (starflower, crystal, anemone, hourglass) close
+// the table: star petals, faceted shards, tentacle crowns, falling sand.
 // Slip overlays live here too: tint washes, cast shadows, lantern glow,
 // crescent phases, orbiting motes, wilted heads and vertical flips.
 
@@ -416,6 +418,80 @@ const PAINTERS = {
     ctx.strokeStyle = OUTLINE; ctx.stroke();
     circle(ctx, -o.s * 0.08, o.s * 0.12, o.s * 0.06, 'rgba(255,255,255,0.75)');
   },
+  starflower(ctx, o, c) {
+    stem(ctx, o.s, 1);
+    if (!o.bloom || o.wilt) { flowerHead(ctx, o, c, 'lily'); return; }
+    const cy = -o.s * 0.22;
+    const n = Math.max(4, o.detail || 6);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+      petal(ctx, 0, cy, o.s * 0.42, o.s * 0.055, a, c);
+      circle(ctx, Math.cos(a) * o.s * 0.42, cy + Math.sin(a) * o.s * 0.42, 2.2, '#f7e08b');
+    }
+    circle(ctx, 0, cy, o.s * 0.1, '#f2c14e');
+    circle(ctx, 0, cy, o.s * 0.045, '#fff3c4');
+  },
+  crystal(ctx, o, c) {
+    ellipse(ctx, 0, o.s * 0.4, o.s * 0.36, o.s * 0.1, 0, '#8a938e');
+    const shard = (x, h, w, tilt) => {
+      ctx.save(); ctx.translate(x, o.s * 0.4); ctx.rotate(tilt);
+      ctx.beginPath();
+      ctx.moveTo(-w / 2, 0); ctx.lineTo(-w / 2, -h * 0.62); ctx.lineTo(0, -h); ctx.lineTo(w / 2, -h * 0.62); ctx.lineTo(w / 2, 0); ctx.closePath();
+      ctx.fillStyle = c; ctx.globalAlpha = 0.82; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = OUTLINE; ctx.lineWidth = OUTLINE_W; ctx.stroke();
+      line(ctx, 0, -h, 0, -h * 0.1, 'rgba(255,255,255,0.65)', 1.6);
+      line(ctx, -w / 2, -h * 0.62, w / 2, -h * 0.62, 'rgba(255,255,255,0.5)', 1.2);
+      ctx.restore();
+    };
+    shard(0, o.s * 0.88, o.s * 0.34, 0);
+    shard(-o.s * 0.24, o.s * 0.56, o.s * 0.24, -0.22);
+    shard(o.s * 0.25, o.s * 0.66, o.s * 0.26, 0.18);
+    const dots = Math.max(2, o.detail || 3);
+    for (let i = 0; i < dots; i++) {
+      const x = Math.sin(i * 2.9) * o.s * 0.2, y = -o.s * 0.32 + (i % 3) * o.s * 0.18;
+      line(ctx, x - 4, y, x + 4, y, '#fff3c4', 1.8);
+      line(ctx, x, y - 4, x, y + 4, '#fff3c4', 1.8);
+    }
+  },
+  anemone(ctx, o, c) {
+    ellipse(ctx, 0, o.s * 0.36, o.s * 0.38, o.s * 0.16, 0, '#7a5a4a');
+    ellipse(ctx, 0, o.s * 0.28, o.s * 0.3, o.s * 0.12, 0, c);
+    const tips = Math.max(2, o.detail || 3);
+    const tentacles = 4 + tips;
+    for (let i = 0; i < tentacles; i++) {
+      const t = tentacles === 1 ? 0.5 : i / (tentacles - 1);
+      const bx = (t - 0.5) * o.s * 0.52;
+      const sway = Math.sin(i * 1.9) * o.s * 0.06;
+      ctx.beginPath(); ctx.moveTo(bx, o.s * 0.26);
+      ctx.quadraticCurveTo(bx + sway, -o.s * 0.02, bx + sway * 1.8, -o.s * 0.3 - (i % 3) * o.s * 0.05);
+      ctx.strokeStyle = c; ctx.lineWidth = 3.4; ctx.lineCap = 'round'; ctx.stroke();
+      circle(ctx, bx + sway * 1.8, -o.s * 0.32 - (i % 3) * o.s * 0.05, 3, '#fdfaf0');
+    }
+    for (let i = 0; i < tips; i++) circle(ctx, (i - (tips - 1) / 2) * o.s * 0.13, o.s * 0.18, 2.6, '#fdfaf0');
+  },
+  hourglass(ctx, o, c) {
+    const w = o.s * 0.52, h = o.s * 0.86;
+    ctx.fillStyle = c;
+    ctx.fillRect(-w / 2 - 4, -h / 2 - 6, w + 8, 7); ctx.strokeStyle = OUTLINE; ctx.strokeRect(-w / 2 - 4, -h / 2 - 6, w + 8, 7);
+    ctx.fillRect(-w / 2 - 4, h / 2 - 1, w + 8, 7); ctx.strokeRect(-w / 2 - 4, h / 2 - 1, w + 8, 7);
+    line(ctx, -w / 2, -h / 2, -w / 2, h / 2, c, 3.4);
+    line(ctx, w / 2, -h / 2, w / 2, h / 2, c, 3.4);
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.36, -h / 2 + 2); ctx.lineTo(w * 0.36, -h / 2 + 2); ctx.lineTo(0, -2); ctx.closePath();
+    ctx.fillStyle = 'rgba(207,238,248,0.55)'; ctx.fill(); ctx.strokeStyle = OUTLINE; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, 2); ctx.lineTo(w * 0.36, h / 2 - 2); ctx.lineTo(-w * 0.36, h / 2 - 2); ctx.closePath();
+    ctx.fillStyle = 'rgba(207,238,248,0.55)'; ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.2, -h / 2 + 6); ctx.lineTo(w * 0.2, -h / 2 + 6); ctx.lineTo(0, -4); ctx.closePath();
+    ctx.fillStyle = '#f2c14e'; ctx.fill();
+    line(ctx, 0, -3, 0, h * 0.22, '#f2c14e', 2);
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.24, h / 2 - 4); ctx.quadraticCurveTo(0, h * 0.18, w * 0.24, h / 2 - 4); ctx.closePath();
+    ctx.fillStyle = '#f2c14e'; ctx.fill(); ctx.strokeStyle = OUTLINE; ctx.stroke();
+    const lines = Math.max(2, o.detail || 3);
+    for (let i = 0; i < lines; i++) line(ctx, -w * 0.16, h * 0.3 + i * 4, w * 0.16, h * 0.3 + i * 4, '#8a6a1a', 1.3);
+  },
 };
 
 // ------------------------------------------------------------------ slip overlays
@@ -498,6 +574,14 @@ function drawOrbit(ctx, o) {
   const a = (o.orbit % 4) * Math.PI / 2 - 0.25;
   const mx = Math.cos(a) * rx, my = -o.s * 0.05 + Math.sin(a) * ry;
   circle(ctx, mx, my, Math.max(3, o.s * 0.09), '#f2c14e');
+}
+
+/** The painter table's coverage: every catalogue kind has a painter. */
+export function painterKinds() {
+  return Object.keys(PAINTERS);
+}
+export function hasPainter(kind) {
+  return typeof PAINTERS[kind] === 'function';
 }
 
 /** Draw one specimen centred at (x, y) — the codex's before/after pairs. */

@@ -1,6 +1,8 @@
-// scenes.js — the 12 glasshouses of Lumen Botanica and their case chapters.
+// scenes.js — the 16 glasshouses of Lumen Botanica and their case chapters.
 // Each scene carries its palette, backdrop, specimen roster, journal entry
-// and story chapter; the gallery groups them into three wings.
+// and story chapter; the gallery groups them into four wings. The Twilight
+// Wing (scenes 12–15) adds aurora light, crystal glass, tide pools and a
+// dusk observatory, with four specimen kinds of its own.
 
 export const SCENES = [
   { name: 'Dawn Glasshouse', backdrop: 'arches', root: 261.6,
@@ -51,13 +53,30 @@ export const SCENES = [
     sky: ['#fdf6d8', '#f7e3a1'], ground: '#8a6a3a', accent: '#e8a020', glass: '#fdf3cf',
     kinds: ['bee', 'butterfly', 'sunflower', 'tulip', 'orchid', 'herb', 'lantern', 'label', 'seedjar', 'vine', 'droplet', 'basket'],
     journal: { latin: 'Apis archivum', fact: 'The vault bees file pollen by colour, never by flower.' } },
+  { name: 'Aurora Canopy', backdrop: 'aurora', root: 174.6,
+    sky: ['#1d2b4f', '#3d5a80'], ground: '#24344f', accent: '#7fe8c9', glass: '#2c4066',
+    kinds: ['starflower', 'crystal', 'lantern', 'lily', 'fern', 'vine', 'label', 'droplet', 'bell', 'orchid', 'mushroom', 'hygrometer'],
+    journal: { latin: 'Aurora vitrea', fact: 'Its canopy ribbons bend toward whichever pane the keeper reads first.' } },
+  { name: 'Crystal Conservatory', backdrop: 'crystal', root: 261.6,
+    sky: ['#e8f4f8', '#d3e6ee'], ground: '#5a707c', accent: '#6fc3df', glass: '#eef8fb',
+    kinds: ['crystal', 'hourglass', 'seedjar', 'label', 'stone', 'fern', 'orchid', 'hygrometer', 'lantern', 'book', 'bell', 'sprout'],
+    journal: { latin: 'Crystallum geminum', fact: 'Every shard here rings the same note as its twin, a breath later.' } },
+  { name: 'Tidepool Terrace', backdrop: 'tidepool', root: 196.0,
+    sky: ['#dff2ee', '#bfe3da'], ground: '#4f7268', accent: '#f28c6a', glass: '#e9f7f2',
+    kinds: ['anemone', 'koi', 'lotus', 'frog', 'snail', 'stone', 'droplet', 'crystal', 'fern', 'label', 'lantern', 'dragonfly'],
+    journal: { latin: 'Anemone aestus', fact: 'The terrace anemones count the tide in tentacles, never in hours.' } },
+  { name: 'Dusk Observatory', backdrop: 'dusk', root: 155.6,
+    sky: ['#3a2f5e', '#8a5a7a'], ground: '#3c3355', accent: '#f2c14e', glass: '#4a4066',
+    kinds: ['starflower', 'hourglass', 'crystal', 'lantern', 'book', 'label', 'bell', 'mushroom', 'fern', 'vine', 'hygrometer', 'seedjar'],
+    journal: { latin: 'Observatorium crepusculi', fact: 'Its hourglasses agree with the stars, and disagree with everyone else.' } },
 ];
 
-// Three wings of the glasshouse, four scenes each, for the gallery.
+// Four wings of the glasshouse, four scenes each, for the gallery.
 export const WINGS = [
   { name: 'Dawn Wing', scenes: [0, 1, 2, 3], note: 'first light, boldest shifts' },
   { name: 'Still Wing', scenes: [4, 5, 6, 7], note: 'ponds, vaults and pressed leaves' },
   { name: 'Night Wing', scenes: [8, 9, 10, 11], note: 'rain, moonlight and lantern oil' },
+  { name: 'Twilight Wing', scenes: [12, 13, 14, 15], note: 'aurora, crystal, tide pools, dusk' },
 ];
 export function wingForScene(sceneIdx) {
   return WINGS.find((w) => w.scenes.includes(sceneIdx)) || WINGS[0];
@@ -77,6 +96,10 @@ export const CHAPTERS = [
   { title: 'Moonlight Alibis', story: 'Moon lilies bloom only in the pane you are not watching, which makes the Moon Garden the perfect room for a quiet swap. Five curators. One moon. No alibis.' },
   { title: 'Lanterns in the Stacks', story: 'The Night Herbarium is read by lantern light, and last night one lantern burned past closing. Whoever read there left the specimens turned.' },
   { title: 'The Vault of Bees', story: 'Vault bees file pollen by colour, never by flower — and the filing is wrong. The final chapter: close the case where the evidence is sweetest.' },
+  { title: 'Ribbons Over the Canopy', story: 'The Twilight Wing opens under aurora ribbons that bend toward whichever pane is read first, and tonight they bend the wrong way. Starflowers have traded their sparkle counts. Someone followed the case into the new wing.' },
+  { title: 'Shards That Ring Twice', story: 'Crystal Conservatory shards ring the same note as their twins a breath later, but this morning one shard rang early. Mira Mott calls it resonance. The hourglasses, politely, disagree.' },
+  { title: 'Counting the Tide', story: 'Tidepool anemones count the tide in tentacles, and the count is off by two. Ines Idle tends the terrace buds. Tentacles, like buds, remember whose hand last touched them.' },
+  { title: 'The Last Hourglass', story: 'In the Dusk Observatory every hourglass agrees with the stars — except one, which agrees with the night log\u2019s missing page. Sixteen chapters, five curators, one dusk left to name the swapper.' },
 ];
 export function sceneByName(name) {
   return SCENES.find((s) => s.name === name) || null;
@@ -89,4 +112,21 @@ export function wingScenes(wingName) {
 export function chapterFor(sceneIdx) {
   const c = CHAPTERS[sceneIdx] || CHAPTERS[0];
   return { n: sceneIdx + 1, scene: SCENES[sceneIdx]?.name || '', title: c.title, story: c.story };
+}
+
+// The specimen roster a gallery card quotes: distinct kinds on the roster,
+// and whether the scene belongs to the Twilight Wing's own specimens.
+export const TWILIGHT_KINDS = ['starflower', 'crystal', 'anemone', 'hourglass'];
+export function sceneRoster(sceneIdx) {
+  const scene = SCENES[sceneIdx];
+  if (!scene) return { kinds: [], count: 0, twilightKinds: [] };
+  return {
+    kinds: [...scene.kinds],
+    count: new Set(scene.kinds).size,
+    twilightKinds: scene.kinds.filter((k) => TWILIGHT_KINDS.includes(k)),
+  };
+}
+export function rosterLine(sceneIdx) {
+  const r = sceneRoster(sceneIdx);
+  return `${r.count} specimen kinds on the roster`;
 }
