@@ -1,6 +1,6 @@
-# Lumen Botanica — The Swapped Specimens: 20 Named Slips, 864 Seeded Hunts
+# Lumen Botanica — The Swapped Specimens: 20 Named Slips, 1,152 Seeded Hunts
 
-**12 glasshouses · 864 seeded hunts · 20 named slips · 8 modes · fuse-timer verdicts · gallery & codex**
+**16 glasshouses · 1,152 seeded hunts · 7,680 differences · 20 named slips · 8 modes · fuse-timer verdicts · gallery, codex & Keeper's Almanac**
 
 [![make.fun bounty](https://make.fun/badge/best-spot-the-difference-game-20261216-0400.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261216-0400)
 [![rank](https://make.fun/badge/best-spot-the-difference-game-20261216-0400/CarmyLevi/makefun-best-spot-the-difference-game-1216/rank.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261216-0400)
@@ -17,8 +17,11 @@ Ledger, and deliver your Verdict: name the curator the evidence points to.
 Every hunt is generated procedurally from a seed (canvas primitives only,
 no image assets, fully offline), so each difference is registered in the
 game model and verified by the self-test before a player ever sees it.
-12 glasshouses × 6 tiers × 12 seeded variants = **864 hunts** holding
-**5,760 differences**, each one a genuinely different placement.
+16 glasshouses × 6 tiers × 12 seeded variants = **1,152 hunts** holding
+**7,680 differences**, each one a genuinely different placement, and
+every hunt carries its catalogue number (Hunt #1,141 of 1,152) in the
+**Keeper's Almanac** — the gallery panel that totals the whole case:
+hunts, differences, slip kinds, suspects, modes and specimen kinds.
 
 ## How to play
 
@@ -63,17 +66,20 @@ curator. All 20 are implemented in the generator:
 Subtle slips (tint, count, detail, wilt, pattern, phase, shadow, glow,
 pair-break, orbit) grow more common as tiers rise, specimens shrink, and
 the fuse shortens — the difficulty ramp the **Gallery** lays out wing by
-wing: Dawn Wing, Still Wing and Night Wing, four glasshouses each, with
-the six-tier ladder beside them.
+wing: Dawn Wing, Still Wing, Night Wing and the new **Twilight Wing**,
+four glasshouses each, with the six-tier ladder beside them. Every codex
+card also rates its slip: a **subtlety bar** (1–5, how hard it is to see)
+and a **frequency bar** (1–5, from the tier favour weights), so a keeper
+can study exactly which slips the Master Keeper tier loves to hide.
 
 ## Modes
 
 | Mode | What it is |
 |---|---|
-| Campaign: The Case | 864 seeded hunts = 12 chapters × 6 tiers × 12 variants, 3→10 slips, fuse 150→75s, a Verdict after every hunt |
+| Campaign: The Case | 1,152 seeded hunts = 16 chapters × 6 tiers × 12 variants, 3→10 slips, fuse 150→75s, a Verdict after every hunt |
 | Fuse Hunt | Short-fuse pairs (60s, shrinking): clear for the oil bonus, run dry for a partial verdict |
 | Timed Blitz | 120 seconds across fresh pairs, miss = −5s of oil, local top-10 leaderboard with 3-letter initials |
-| Dusk Patrol | Night pairs (Night Herbarium, Moon Garden) under a lantern whose light shrinks as the 90s clock runs |
+| Dusk Patrol | Night pairs (Night Herbarium, Moon Garden, Dusk Observatory, Aurora Canopy) under a lantern whose light shrinks as the 90s clock runs |
 | Zen | No fuse, no penalties, free hints — just the glasshouse |
 | Daily | One pair per UTC day, identical for every keeper, streak calendar + Wordle-style share grid |
 | Endless | Fresh pairs with rising slip counts and shrinking fuses until time wins |
@@ -81,13 +87,20 @@ the six-tier ladder beside them.
 
 ## Systems
 
-- **12 botanical glasshouses** in 3 wings: Dawn Glasshouse, Orchid House,
+- **16 botanical glasshouses** in 4 wings: Dawn Glasshouse, Orchid House,
   Fern Grotto, Desert Dome, Koi Conservatory, Seed Vault, Butterfly
   Atrium, Herbarium, Rain Pavilion, Moon Garden, Night Herbarium
-  (lantern-lit stacks), and Pollinator Vault (honeycomb glass) — 50–90
-  labelled specimens each, 32 specimen kinds, 12 story chapters.
-- **Gallery**: live previews of all 12 glasshouses with hunts and stars,
-  plus the tier ladder (slips, fuse seconds, specimen sizes, subtle kinds).
+  (lantern-lit stacks), Pollinator Vault (honeycomb glass), and the
+  Twilight Wing — Aurora Canopy (aurora ribbons), Crystal Conservatory
+  (faceted shards), Tidepool Terrace (anemone pools) and Dusk Observatory
+  (telescope and hourglasses) — 50–90 labelled specimens each, 36 specimen
+  kinds (the Twilight four: starflower, crystal, anemone, hourglass, each
+  with its own painter), 16 story chapters.
+- **Gallery & Keeper's Almanac**: live previews of all 16 glasshouses in
+  four wing rows, each quoting its specimen roster count, hunts and stars,
+  plus the tier ladder (slips, fuse seconds, specimen sizes, subtle kinds)
+  and the Almanac scale panel: 1,152 hunts, 7,680 differences, 20 slip
+  kinds, 5 suspects, 8 modes, 36 specimen kinds, 288 stars.
 - **Evidence Ledger & Verdict**: five curator suspects, each signing four
   slip kinds; named-slip evidence chips, suspect cards with signatures and
   tallies, a case file on the map (✓/✗ per hunt, chapters close at 4 right
@@ -129,20 +142,25 @@ the six-tier ladder beside them.
 - Hints never target the last difference; the pity hint lands exactly after
   6 misses or 45 seconds; living-specimen phases are periodic and identical
   in both panes; removed specimens never animate.
-- Saves migrate: v2 and v3 saves load into v4 with every star, streak and
-  setting intact; junk data degrades safely.
+- Saves migrate: v2, v3 and v4 saves load into v5 with every star, streak
+  and setting intact (the Twilight Wing simply starts unplayed); junk
+  data degrades safely. Hunt numbering is exact: the 1,152 catalogue
+  numbers are unique, 1 through 1,152, and the Almanac totals are computed
+  from the same tables the generator builds hunts from.
 
 ## Screenshots
 
-1. **Cover** — a Master Keeper hunt mid-case: twin panes with numbered
-   badges ringed on both, five slips still hiding, the “5 left” counter,
-   the lantern-oil fuse at 0:32, and the Evidence Ledger filing named
-   slips (“sunflower petals: 7→5”) against their curators.
-2. **Gallery** — all 12 glasshouses with live pane previews in three
-   wings, beside the six-tier difficulty ladder: slips rise, specimens
-   shrink, fuses shorten.
+1. **Cover** — a Master Keeper hunt mid-case in the Dusk Observatory,
+   Hunt #1,141 of 1,152: twin panes with numbered badges ringed on both,
+   five slips still hiding, the “5 left” counter, the lantern-oil fuse at
+   0:32, Twilight specimens (starflowers, crystals, hourglasses) in frame,
+   and the Evidence Ledger filing named slips against their curators.
+2. **Gallery** — all 16 glasshouses with live pane previews in four wing
+   rows, each with its specimen roster count, beside the six-tier
+   difficulty ladder and the Keeper's Almanac scale panel.
 3. **Codex** — the 20 named slips catalogued with before/after specimen
-   pairs, example slip sentences and their signing curators.
+   pairs, example slip sentences, their signing curators, and subtlety /
+   frequency rating bars.
 4. **Verdict** — a solved Night Herbarium case: nine named slips filed,
    five suspect cards with signatures and evidence tallies, and the
    accusation to make.
@@ -157,14 +175,16 @@ MAKEFUN_OUTPUT_DIR=/tmp/out node main.ts   # build the dossier
 
 Static and offline: `game/index.html` plus ES modules under `game/src/`,
 one clear job per file — `seededRng.js` (deterministic seeds),
-`specimens.js` (32 kinds), `scenes.js` (12 glasshouses), `kinds.js` (20
-named slips), `huntState.js` (seeded hunts + fairness),
-`evidenceLedger.js` (named slips per find), `verdict.js` (5 suspects),
-`fuseTimer.js` (lantern-oil countdown), `hintRing.js`, `blinkCompare.js`,
-`loupe.js`, `scoring.js`, `modes.js` (8 modes, 864 hunts), `gallery.js`,
-`codex.js`, `living.js`, `save.js`, `specimenPainters.js`,
-`backdrops.js`, `render.js`, `galleryScreen.js`, `codexScreen.js` and
-`main.js`. No libraries, no network requests, no assets.
+`specimens.js` (36 kinds), `scenes.js` (16 glasshouses, 4 wings),
+`kinds.js` (20 named slips + ratings), `huntState.js` (seeded hunts +
+fairness), `evidenceLedger.js` (named slips per find), `verdict.js` (5
+suspects), `fuseTimer.js` (lantern-oil countdown), `hintRing.js`,
+`blinkCompare.js`, `loupe.js`, `scoring.js`, `modes.js` (8 modes, 1,152
+hunts, hunt numbering), `gallery.js`, `codex.js`, `almanac.js` (the
+Keeper's Almanac scale panel), `living.js`, `save.js` (v5),
+`specimenPainters.js`, `backdrops.js` (16 backdrops), `render.js`,
+`galleryScreen.js`, `codexScreen.js` and `main.js`. No libraries, no
+network requests, no assets.
 
 ## License
 

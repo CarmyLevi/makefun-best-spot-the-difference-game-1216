@@ -1,21 +1,24 @@
 // Lumen Botanica — The Swapped Specimens (Node 22, standard library only):
-// a spot-the-difference mystery in a dawn glasshouse — 12 glasshouses, 864 seeded hunts
-// (12 scenes x 6 tiers x 12 variants, 5,760 differences), 20 named slips, 8 modes, a
-// lantern-oil fuse timer with partial verdicts, an evidence ledger of named slips, a gallery
-// and a codex. The game is this directory's game/ folder, plain static files a desktop
+// a spot-the-difference mystery in a dawn glasshouse — 16 glasshouses in four wings,
+// 1,152 seeded hunts (16 scenes x 6 tiers x 12 variants, 7,680 differences), 20 named
+// slips with subtlety/frequency ratings, 8 modes, a lantern-oil fuse timer with partial
+// verdicts, an evidence ledger of named slips, a gallery with the Keeper's Almanac, and
+// a codex. The game is this directory's game/ folder, plain static files a desktop
 // browser loads offline (game/index.html and its ES modules under game/src/, one clear job
 // per file: seededRng, specimens, scenes, kinds, huntState, evidenceLedger, verdict,
-// fuseTimer, hintRing, blinkCompare, loupe, scoring, modes, gallery, codex, living, save,
-// specimenPainters, backdrops, render, galleryScreen, codexScreen, main; no library and no
-// network request), and the program hands it in. It copies game/ and screenshots/ from beside
-// this file to /output and writes /output/dossier.json, the summary the judge reads, with
-// the vendored make.fun library.
-// Screenshots: 1-cover.jpg (Master Keeper twin panes, fuse countdown, named-slip ledger),
-// 2-gallery.jpg (12 glasshouses + tier ladder), 3-codex.jpg (20 named slips catalogued),
-// 4-verdict.jpg (named slips filed, five suspects, the accusation).
+// fuseTimer, hintRing, blinkCompare, loupe, scoring, modes, gallery, codex, almanac,
+// living, save, specimenPainters, backdrops, render, galleryScreen, codexScreen, main;
+// no library and no network request), and the program hands it in. It copies game/ and
+// screenshots/ from beside this file to /output and writes /output/dossier.json, the
+// summary the judge reads, with the vendored make.fun library.
+// Screenshots: 1-cover.jpg (Master Keeper twin panes in the Dusk Observatory, Hunt #1,141
+// of 1,152, fuse countdown, named-slip ledger), 2-gallery.jpg (16 glasshouses in four
+// wings + tier ladder + Keeper's Almanac), 3-codex.jpg (20 named slips catalogued with
+// rating bars), 4-verdict.jpg (named slips filed, five suspects, the accusation).
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Verify the fairness guarantees, the 20 slip mutations, the fuse/partial-verdict rules and
+// Verify the fairness guarantees, the 20 slip mutations, the Twilight Wing scenes and
+// specimens, the Almanac totals, the fuse/partial-verdict rules, the save-v5 migration and
 // the deducible-verdict rule with `node --test tests/game.test.mjs` (deterministic: run twice).
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
